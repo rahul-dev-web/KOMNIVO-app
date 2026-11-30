@@ -41,3 +41,37 @@ jobs:
 
       - name: Run pgTAP and RLS regression tests
         run: supabase test db
+
+      - name: Set up Deno for authenticated API E2E
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Export disposable local Supabase API credentials
+        shell: bash
+        run: |
+          eval "$(supabase status -o env)"
+          echo "SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
+
+      - name: Serve local Edge Functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions serve --no-verify-jwt > /tmp/komnivo-edge-functions.log 2>&1 &
+          for attempt in {1..60}; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS \
+              http://127.0.0.1:54321/functions/v1/accept-team-invite)"
+            if [ "$status" = "200" ]; then
+              echo "Local Edge Functions are ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/komnivo-edge-functions.log
+          echo "Local Edge Functions did not become ready."
+          exit 1
+
+      - name: Run authenticated tournament API E2E
+        run: deno test --allow-env --allow-net supabase/tests/e2e_tournament_user_api.test.ts
