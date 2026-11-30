@@ -1,6 +1,16 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+String _newUuidV4() {
+  final random = math.Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256), growable: false);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 class KomnivoRepository {
   KomnivoRepository._();
@@ -376,12 +386,23 @@ class KomnivoRepository {
     required String tag,
     required String gameId,
   }) async {
-    final row = await client.from('teams').insert({
+    final teamId = _newUuidV4();
+    final ownerId = userId;
+
+    // Keep INSERT separate from SELECT. PostgreSQL applies the INSERT policy
+    // to the write and the SELECT policy to the later read; combining both in
+    // one INSERT ... RETURNING request can fail under the current team RLS path.
+    await client.from('teams').insert({
+      'id': teamId,
       'name': name,
       'tag': tag,
       'game_id': gameId,
-      'owner_user_id': userId,
-    }).select().single();
+      'owner_user_id': ownerId,
+    });
+
+    final row = await client.from('teams').select()
+      .eq('id', teamId)
+      .single();
     return Map<String, dynamic>.from(row);
   }
 
