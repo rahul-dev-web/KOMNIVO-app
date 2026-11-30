@@ -634,9 +634,23 @@ RESET ROLE;
 SELECT extensions.is(
   (SELECT count(*) FROM public.audit_logs
    WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid
-     AND action IN ('tournament_published','roadmap_stage_one_generated','event_lobby_created')),
-  3::bigint,
-  'Tournament publish, group generation and lobby creation are audit logged'
+     AND action='tournament_published'),
+  1::bigint,
+  'Explicit tournament publication is audit logged'
+);
+SELECT extensions.is(
+  (SELECT count(*) FROM public.audit_logs
+   WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid
+     AND action='roadmap_stage_one_generated'),
+  1::bigint,
+  'Stage-one group and match generation is audit logged'
+);
+SELECT extensions.is(
+  (SELECT count(*) FROM public.audit_logs
+   WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid
+     AND action='event_lobby_created'),
+  1::bigint,
+  'Lobby creation is audit logged'
 );
 SELECT * FROM extensions.finish();
 ROLLBACK;
