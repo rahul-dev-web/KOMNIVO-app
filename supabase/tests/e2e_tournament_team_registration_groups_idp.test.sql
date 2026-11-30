@@ -634,7 +634,7 @@ RESET ROLE;
 SELECT extensions.is(
   (SELECT count(*) FROM public.audit_logs
    WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid
-     AND action IN ('tournament_published','groups_generated','event_lobby_created')),
+     AND action IN ('tournament_published','roadmap_stage_one_generated','event_lobby_created')),
   3::bigint,
   'Tournament publish, group generation and lobby creation are audit logged'
 );
