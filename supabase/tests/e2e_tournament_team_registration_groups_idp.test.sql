@@ -161,13 +161,39 @@ INSERT INTO public.team_invites(id,team_id,invited_user_id,invited_by,status) VA
  ('55000000-0000-4000-8000-000000000014','52000000-0000-4000-8000-000000000005','51000000-0000-4000-8000-000000000020',auth.uid(),'pending'),
  ('55000000-0000-4000-8000-000000000015','52000000-0000-4000-8000-000000000005','51000000-0000-4000-8000-000000000021',auth.uid(),'pending');
 RESET ROLE;
+-- The Edge Function inserts the membership with service_role, then the
+-- invitee's authenticated client accepts the invitation so auth.uid() and RLS
+-- match the real API request. This exercises the immutable invite-response guard.
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
 INSERT INTO public.team_members(team_id,user_id,role)
 SELECT team_id, invited_user_id, 'member' FROM public.team_invites
 WHERE id BETWEEN '55000000-0000-4000-8000-000000000001'::uuid
              AND '55000000-0000-4000-8000-000000000015'::uuid;
-UPDATE public.team_invites SET status='accepted'
-WHERE id BETWEEN '55000000-0000-4000-8000-000000000001'::uuid
-             AND '55000000-0000-4000-8000-000000000015'::uuid;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $accept_invites$
+DECLARE invite_row record;
+BEGIN
+  FOR invite_row IN
+    SELECT id, invited_user_id
+    FROM public.team_invites
+    WHERE id BETWEEN '55000000-0000-4000-8000-000000000001'::uuid
+                 AND '55000000-0000-4000-8000-000000000015'::uuid
+    ORDER BY id
+  LOOP
+    PERFORM set_config('request.jwt.claim.sub',invite_row.invited_user_id::text,true);
+    UPDATE public.team_invites
+    SET status='accepted'
+    WHERE id=invite_row.id AND invited_user_id=auth.uid();
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Invite acceptance failed for synthetic user %',invite_row.invited_user_id;
+    END IF;
+  END LOOP;
+END;
+$accept_invites$;
+RESET ROLE;
 SELECT extensions.is(
   (SELECT count(*) FROM public.team_members WHERE team_id BETWEEN
     '52000000-0000-4000-8000-000000000001'::uuid AND '52000000-0000-4000-8000-000000000005'::uuid),
