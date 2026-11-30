@@ -132,23 +132,32 @@ Deno.test({
           throw new Error(`Team ${teamIndex + 1} captain cannot read their own profile through RLS: ${JSON.stringify(selfProfile.error)}`);
         }
 
-        const team = await ok(
-          captain.client.from("teams").insert({
-            name: `API QA Squad ${teamIndex + 1}`,
-            tag: `AQ${teamIndex + 1}`,
-            description: "Synthetic tournament test team.",
-            game_id: game.id,
-            community_id: communityId,
-            owner_user_id: captain.id,
-            is_public: false,
-          }).select("id").single(),
-          `Team ${teamIndex + 1} creation failed`,
-        );
+        const teamId = crypto.randomUUID();
+        const { error: teamInsertError } = await captain.client.from("teams").insert({
+          id: teamId,
+          name: `API QA Squad ${teamIndex + 1}`,
+          tag: `AQ${teamIndex + 1}`,
+          description: "Synthetic tournament test team.",
+          game_id: game.id,
+          community_id: communityId,
+          owner_user_id: captain.id,
+          is_public: false,
+        });
+        if (teamInsertError) {
+          throw new Error(`Team ${teamIndex + 1} INSERT failed before RETURNING: ${JSON.stringify(teamInsertError)}`);
+        }
+        const { data: insertedTeam, error: teamReadError } = await captain.client.from("teams")
+          .select("id,owner_user_id")
+          .eq("id", teamId)
+          .maybeSingle();
+        if (teamReadError || insertedTeam?.id !== teamId || insertedTeam.owner_user_id !== captain.id) {
+          throw new Error(`Team ${teamIndex + 1} INSERT succeeded but SELECT/RETURNING policy failed: ${JSON.stringify(teamReadError)}; row=${JSON.stringify(insertedTeam)}`);
+        }
 
         const invites = await ok(
           captain.client.from("team_invites").insert(
             roster.slice(1).map((player) => ({
-              team_id: team.id,
+              team_id: teamId,
               invited_user_id: player.id,
               invited_by: captain.id,
               status: "pending",
@@ -169,7 +178,7 @@ Deno.test({
           assert(accepted.data?.accepted === true, "Team invite did not return accepted=true");
         }
 
-        teams.push({ id: team.id, captain, roster });
+        teams.push({ id: teamId, captain, roster });
       }
 
       // First four squads have linked but unverified Free Fire India UIDs.
