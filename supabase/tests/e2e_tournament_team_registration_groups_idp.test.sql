@@ -610,8 +610,8 @@ SELECT set_config(
     (SELECT m.id FROM public.matches m
      WHERE m.event_id=current_setting('komnivo_e2e.event_id')::uuid
      ORDER BY m.match_number LIMIT 1),
-    'QA-ROOM-9701',
-    'QA-PASS-9701',
+    'QA-ROOM-9701'::text,
+    'QA-PASS-9701'::text,
     (SELECT m.starts_at-interval '10 minutes' FROM public.matches m
      WHERE m.event_id=current_setting('komnivo_e2e.event_id')::uuid
      ORDER BY m.match_number LIMIT 1)
