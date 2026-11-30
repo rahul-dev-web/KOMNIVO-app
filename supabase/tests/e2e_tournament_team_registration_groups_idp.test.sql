@@ -173,26 +173,36 @@ WHERE id BETWEEN '55000000-0000-4000-8000-000000000001'::uuid
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
-DO $accept_invites$
-DECLARE invite_row record;
-BEGIN
-  FOR invite_row IN
-    SELECT id, invited_user_id
-    FROM public.team_invites
-    WHERE id BETWEEN '55000000-0000-4000-8000-000000000001'::uuid
-                 AND '55000000-0000-4000-8000-000000000015'::uuid
-    ORDER BY id
-  LOOP
-    PERFORM set_config('request.jwt.claim.sub',invite_row.invited_user_id::text,true);
-    UPDATE public.team_invites
-    SET status='accepted'
-    WHERE id=invite_row.id AND invited_user_id=auth.uid();
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Invite acceptance failed for synthetic user %',invite_row.invited_user_id;
-    END IF;
-  END LOOP;
-END;
-$accept_invites$;
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000003',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000001' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000004',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000002' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000005',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000003' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000010',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000004' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000011',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000005' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000012',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000006' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000017',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000007' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000018',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000008' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000019',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000009' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000024',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000010' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000025',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000011' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000026',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000012' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000031',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000013' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000032',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000014' AND invited_user_id=auth.uid();
+SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000033',true);
+UPDATE public.team_invites SET status='accepted' WHERE id='55000000-0000-4000-8000-000000000015' AND invited_user_id=auth.uid();
 RESET ROLE;
 SELECT extensions.is(
   (SELECT count(*) FROM public.team_members WHERE team_id BETWEEN
@@ -502,6 +512,9 @@ SELECT extensions.is(
 
 -- Verify the registration channel write gate: an eligible team player can post
 -- during the registration window; a non-member cannot.
+-- Resolve the channel ID with the test administrator context; then
+-- run the write-eligibility assertions as ordinary authenticated users.
+RESET ROLE;
 SELECT set_config(
   'komnivo_e2e.registration_channel',
   (SELECT id::text FROM public.channels
@@ -510,6 +523,8 @@ SELECT set_config(
    LIMIT 1),
   true
 );
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000003',true);
 SELECT extensions.ok(
   public.can_write_event_registration_channel(
