@@ -210,10 +210,13 @@ SELECT extensions.is(
   20::bigint,
   'All five synthetic team rosters contain four persisted members'
 );
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
 SELECT extensions.is(
   (SELECT count(*) FROM public.team_invites WHERE status='accepted'),15::bigint,
   'Accepted team invites are persisted against the invited players'
 );
+RESET ROLE;
 
 -- Create a tournament through the same proposal -> organiser approval -> draft
 -- -> publish sequence used by organizer-tournament-workflow.
@@ -336,6 +339,9 @@ SELECT set_config(
  (public.register_for_event(current_setting('komnivo_e2e.event_id')::uuid,
    '52000000-0000-4000-8000-000000000004'::uuid)->>'registration_id'),true
 );
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
 SELECT extensions.is(
   (SELECT count(*) FROM public.event_registrations
    WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid),4::bigint,
@@ -352,6 +358,9 @@ SELECT extensions.is(
    WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid AND status='pending'),4::bigint,
   'Registrations enter the organiser review queue as pending'
 );
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
 
 -- An unverified Free Fire MAX roster is not accepted even in the test run.
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000018',true);
@@ -364,11 +373,17 @@ SELECT extensions.throws_ok(
   'At least 4 team member(s) must complete Free Fire MAX UID ownership verification before registration',
   'The real registration path rejects a squad without four verified Free Fire UIDs'
 );
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
 SELECT extensions.is(
   (SELECT count(*) FROM public.event_registrations
    WHERE event_id=current_setting('komnivo_e2e.event_id')::uuid),4::bigint,
   'The rejected unverified squad does not create a registration row'
 );
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
 
 -- A second member cannot register a team a second time.
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000004',true);
