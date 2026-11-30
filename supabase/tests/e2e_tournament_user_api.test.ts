@@ -120,6 +120,18 @@ Deno.test({
       for (let teamIndex = 0; teamIndex < 5; teamIndex++) {
         const roster = players.slice(teamIndex * 4, teamIndex * 4 + 4);
         const captain = roster[0];
+        const { data: tokenIdentity, error: tokenIdentityError } = await captain.client.auth.getUser();
+        if (tokenIdentityError || tokenIdentity.user?.id !== captain.id) {
+          throw new Error(`Team ${teamIndex + 1} captain JWT identity mismatch: expected ${captain.id}, got ${tokenIdentity.user?.id ?? "null"}; ${String(tokenIdentityError ?? "")}`);
+        }
+        const selfProfile = await captain.client.from("profiles")
+          .select("id")
+          .eq("id", captain.id)
+          .maybeSingle();
+        if (selfProfile.error || selfProfile.data?.id !== captain.id) {
+          throw new Error(`Team ${teamIndex + 1} captain cannot read their own profile through RLS: ${JSON.stringify(selfProfile.error)}`);
+        }
+
         const team = await ok(
           captain.client.from("teams").insert({
             name: `API QA Squad ${teamIndex + 1}`,
