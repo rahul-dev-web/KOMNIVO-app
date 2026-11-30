@@ -197,10 +197,10 @@ Deno.test({
           raw_profile: { fixture: true },
         }))
       );
-      await ok(
-        admin.from("game_accounts").insert(linkedAccounts),
-        "Could not link the synthetic Free Fire India UIDs",
-      );
+      const { error: gameAccountSeedError } = await admin.from("game_accounts").insert(linkedAccounts);
+      if (gameAccountSeedError) {
+        throw new Error("Could not link the synthetic Free Fire India UIDs: " + JSON.stringify(gameAccountSeedError));
+      }
 
       const linkedGameAccountCount = await exactCount(
         admin.from("game_accounts").select("id", { count: "exact", head: true })
