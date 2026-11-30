@@ -28,6 +28,16 @@ async function ok<T>(promise: PromiseLike<{ data: T; error: unknown }>, label: s
   return data;
 }
 
+async function exactCount(
+  promise: PromiseLike<{ count: number | null; error: unknown }>,
+  label: string,
+): Promise<number> {
+  const { count, error } = await promise;
+  if (error) throw new Error(label + ": " + JSON.stringify(error));
+  if (count === null) throw new Error(label + ": count was not returned");
+  return count;
+}
+
 async function createTestUser(label: string): Promise<TestUser> {
   const email = `komnivo-e2e-${label}-${crypto.randomUUID().slice(0, 8)}@example.test`;
   const password = "KOMNIVO-E2E-Only-2026!";
@@ -167,12 +177,12 @@ Deno.test({
         "Could not link the synthetic Free Fire India UIDs",
       );
 
-      const gameUserCount = await ok(
+      const linkedGameAccountCount = await exactCount(
         admin.from("game_accounts").select("id", { count: "exact", head: true })
           .eq("provider", "komnivo_e2e_fixture"),
         "Could not verify synthetic game-account creation",
       );
-      assert(gameUserCount.count === 16, `Expected 16 linked game accounts; got ${gameUserCount.count}`);
+      assert(linkedGameAccountCount === 16, `Expected 16 linked game accounts; got ${linkedGameAccountCount}`);
 
       const now = Date.now();
       const startsAt = new Date(now + 9 * 60 * 60 * 1000).toISOString();
@@ -271,11 +281,11 @@ Deno.test({
       });
       assert(Boolean(blocked.error), "A team without linked game UIDs was incorrectly registered");
 
-      const registerCount = await ok(
+      const registerCount = await exactCount(
         admin.from("event_registrations").select("id", { count: "exact", head: true }).eq("event_id", eventId),
         "Could not count tournament registrations",
       );
-      assert(registerCount.count === 4, `Expected four real registrations, got ${registerCount.count}`);
+      assert(registerCount === 4, `Expected four real registrations, got ${registerCount}`);
 
       for (const registration of registrations) {
         const reviewed = await organiser.client.functions.invoke("review-registration", {
@@ -334,12 +344,12 @@ Deno.test({
       );
       assert(idpChannels.length === 2, `Expected two private group IDP channels; got ${idpChannels.length}`);
       assert(idpChannels.every((channel) => channel.name.endsWith("-idp")), "Unexpected IDP channel name");
-      const idpMemberships = await ok(
+      const idpMembershipCount = await exactCount(
         admin.from("channel_members").select("channel_id,user_id", { count: "exact", head: true })
           .in("channel_id", idpChannels.map((channel) => channel.id)),
         "Could not inspect IDP channel memberships",
       );
-      assert(idpMemberships.count === 16, `Expected 16 player IDP memberships; got ${idpMemberships.count}`);
+      assert(idpMembershipCount === 16, `Expected 16 player IDP memberships; got ${idpMembershipCount}`);
 
       const teamAGroup = await ok(
         admin.from("event_group_teams").select("group_id").eq("team_id", teams[0].id).single(),
@@ -402,26 +412,24 @@ Deno.test({
       });
       assert(Boolean(outsiderCheckin.error), "An outsider was incorrectly allowed to check in");
 
-      const finalCounts = await ok(
+      const finalCount = await exactCount(
         admin.from("event_registrations").select("id", { count: "exact", head: true }).eq("event_id", eventId),
         "Could not verify final registration count",
       );
-      assert(finalCounts.count === 4, "Final registration count changed unexpectedly");
+      assert(finalCount === 4, "Final registration count changed unexpectedly");
     } finally {
-      // The entire local Supabase stack is disposable. Remove users through
-      // Auth Admin; cascading deletes remove their private fixture data.
+      // This test runs only against the local disposable stack.
+      if (eventId) await admin.from("events").delete().eq("id", eventId);
+      if (communityId) {
+        await admin.from("teams").delete().eq("community_id", communityId);
+        await admin.from("communities").delete().eq("id", communityId);
+      }
       for (const user of users) {
         try {
           await admin.auth.admin.deleteUser(user.id);
         } catch {
           // Continue best-effort cleanup for the remaining synthetic identities.
         }
-      }
-      if (communityId) {
-        await admin.from("communities").delete().eq("id", communityId);
-      }
-      if (eventId) {
-        await admin.from("events").delete().eq("id", eventId);
       }
     }
   },
