@@ -221,7 +221,7 @@ VALUES (
    'format','squad',
    'capacity',4,
    'game_id','11111111-1111-4111-8111-111111111111',
-   'starts_at',(now()+interval '8 hours')::text,
+   'starts_at',(now()+interval '9 hours')::text,
    'registration_opens_at',(now()+interval '1 hour')::text,
    'registration_closes_at',(now()+interval '4 hours')::text,
    'rules_json',jsonb_build_object(
