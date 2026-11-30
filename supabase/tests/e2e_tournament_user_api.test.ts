@@ -22,9 +22,13 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-async function ok<T>(promise: PromiseLike<{ data: T; error: unknown }>, label: string): Promise<T> {
+async function ok<T>(
+  promise: PromiseLike<{ data: T | null; error: unknown }>,
+  label: string,
+): Promise<T> {
   const { data, error } = await promise;
   if (error) throw new Error(label + ": " + JSON.stringify(error));
+  if (data === null) throw new Error(label + ": the query returned no data");
   return data;
 }
 
