@@ -23,13 +23,13 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 async function ok<T>(
-  promise: PromiseLike<{ data: T | null; error: unknown }>,
+  promise: PromiseLike<{ data: T; error: unknown }>,
   label: string,
-): Promise<T> {
+): Promise<NonNullable<T>> {
   const { data, error } = await promise;
   if (error) throw new Error(label + ": " + JSON.stringify(error));
-  if (data === null) throw new Error(label + ": the query returned no data");
-  return data;
+  if (data == null) throw new Error(label + ": the query returned no data");
+  return data as NonNullable<T>;
 }
 
 async function exactCount(
