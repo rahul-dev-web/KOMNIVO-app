@@ -100,16 +100,16 @@ Deno.test({
       // The local test administrator accepts the synthetic roster into the
       // private community. Team creation/invitation/acceptance are then driven
       // by the same authenticated users and Edge Function as the app.
-      await ok(
-        admin.from("community_members").insert(
-          players.map((player) => ({
-            community_id: communityId,
-            user_id: player.id,
-            role: "member",
-          })),
-        ),
-        "Could not seed synthetic private-community memberships",
+      const { error: membershipSeedError } = await admin.from("community_members").insert(
+        players.map((player) => ({
+          community_id: communityId,
+          user_id: player.id,
+          role: "member",
+        })),
       );
+      if (membershipSeedError) {
+        throw new Error("Could not seed synthetic private-community memberships: " + JSON.stringify(membershipSeedError));
+      }
 
       const game = await ok(
         admin.from("games").select("id,code").eq("code", "free_fire_india").single(),
