@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(26);
+select extensions.plan(30);
 
 select extensions.has_table('public','event_publications',
   'An audit-safe record is maintained for each published tournament');
@@ -24,6 +24,29 @@ select extensions.ok(
 select extensions.ok(
   to_regprocedure('public.start_liveops_lobby_session(uuid,jsonb)') is not null,
   'LiveOps can start by Lobby ID and bind a Match ID'
+);
+
+select extensions.ok(
+  to_regprocedure('public.publish_match_room_credentials(uuid,text,text,timestamptz)') is not null
+  and to_regprocedure('app_private.publish_match_room_credentials(uuid,text,text,timestamptz)') is not null,
+  'A versioned public RPC and private implementation exist for match room credentials'
+);
+select extensions.ok(
+  (select prosecdef from pg_proc
+   where oid='app_private.publish_match_room_credentials(uuid,text,text,timestamptz)'::regprocedure)
+  and position('app_private.is_match_host' in
+    pg_get_functiondef('app_private.publish_match_room_credentials(uuid,text,text,timestamptz)'::regprocedure)) > 0,
+  'The private credential write is SECURITY DEFINER and validates match-host authority'
+);
+select extensions.ok(
+  has_function_privilege('authenticated','public.publish_match_room_credentials(uuid,text,text,timestamptz)','EXECUTE')
+  and has_function_privilege('authenticated','app_private.publish_match_room_credentials(uuid,text,text,timestamptz)','EXECUTE'),
+  'Authenticated clients can reach the permission-checked room credential RPC'
+);
+select extensions.ok(
+  not has_function_privilege('anon','public.publish_match_room_credentials(uuid,text,text,timestamptz)','EXECUTE')
+  and not has_function_privilege('anon','app_private.publish_match_room_credentials(uuid,text,text,timestamptz)','EXECUTE'),
+  'Anonymous users cannot write or publish match room credentials'
 );
 
 select extensions.ok(
