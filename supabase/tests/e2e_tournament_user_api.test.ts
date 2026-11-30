@@ -273,14 +273,14 @@ Deno.test({
       assert(publication.data?.published === true, "Explicit tournament publication did not succeed");
 
       // Fast-forward only this local disposable fixture's registration clock.
-      await ok(
-        organiser.client.from("events").update({
-          status: "registration_open",
-          registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
-          registration_closes_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-        }).eq("id", eventId),
-        "Could not open the disposable test tournament",
-      );
+      const { error: openRegistrationError } = await organiser.client.from("events").update({
+        status: "registration_open",
+        registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+        registration_closes_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+      }).eq("id", eventId);
+      if (openRegistrationError) {
+        throw new Error("Could not open the disposable test tournament: " + JSON.stringify(openRegistrationError));
+      }
 
       const registrations: Array<{ id: string; teamId: string }> = [];
       for (const team of teams.slice(0, 4)) {
