@@ -162,8 +162,11 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 560;
-    return Center(
-      child: ConstrainedBox(
+    return Scaffold(
+      backgroundColor: KomnivoTheme.background,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1080),
         child: ListView(
           padding: EdgeInsets.symmetric(
@@ -189,13 +192,35 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           ],
         )
       else
-        const Column(
+        const Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DeskStat(icon: Icons.event_available, label: 'Event setup', value: 'Ready'),
-            SizedBox(height: 10),
-            _DeskStat(icon: Icons.fact_check_outlined, label: 'Result review', value: 'Human approval'),
-            SizedBox(height: 10),
-            _DeskStat(icon: Icons.history, label: 'Audit trail', value: 'Enabled'),
+            Expanded(
+              child: _DeskStat(
+                icon: Icons.event_available,
+                label: 'Event setup',
+                value: 'Ready',
+                compact: true,
+              ),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: _DeskStat(
+                icon: Icons.fact_check_outlined,
+                label: 'Result review',
+                value: 'Human approval',
+                compact: true,
+              ),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: _DeskStat(
+                icon: Icons.history,
+                label: 'Audit trail',
+                value: 'Enabled',
+                compact: true,
+              ),
+            ),
           ],
         ),
       const SizedBox(height: 18),
@@ -204,14 +229,14 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
         builder: (context, permissionSnapshot) {
           if (permissionSnapshot.data != true) return const SizedBox.shrink();
           return Container(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(compact ? 14 : 18),
             decoration: BoxDecoration(
               color: KomnivoTheme.surface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: KomnivoTheme.line),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Structured tournament setup', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              Text('Structured tournament setup', style: TextStyle(fontSize: compact ? 16 : 18, fontWeight: FontWeight.w900, color: Colors.white)),
               const SizedBox(height: 7),
               const Text(
                 'Use Organizer AI for contextual data assistance, then create a tournament with the dedicated form and explicit draft approval.',
@@ -223,6 +248,12 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                 child: FilledButton.icon(
                   onPressed: widget.preview ? null : _openOrganizerAI,
                   icon: const Icon(Icons.auto_awesome),
+                  style: FilledButton.styleFrom(
+                    minimumSize: Size.fromHeight(compact ? 42 : 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    textStyle: TextStyle(fontSize: compact ? 13 : 14, fontWeight: FontWeight.w700),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                   label: const Text('Open Organizer AI'),
                 ),
               ),
@@ -233,7 +264,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
         },
       ),
       const SizedBox(height: 22),
-      SectionTitle('Your events', subtitle: 'Manage registrations, matches, room access and verified results', trailing: IconButton(onPressed: widget.preview ? null : _reloadEvents, icon: const Icon(Icons.refresh))),
+      SectionTitle('Your events', subtitle: 'Registrations, matches, rooms and verified results', trailing: IconButton(onPressed: widget.preview ? null : _reloadEvents, icon: const Icon(Icons.refresh))),
       const SizedBox(height: 10),
       if (widget.preview)
         const _EventPreviewRow()
@@ -259,12 +290,26 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                           event['status']?.toString() == 'draft' &&
                           event['community_id'] != null)
                         IconButton(
+                          visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
+                          padding: EdgeInsets.all(compactCard ? 6 : 8),
+                          constraints: BoxConstraints(
+                            minWidth: compactCard ? 36 : 48,
+                            minHeight: compactCard ? 36 : 48,
+                          ),
+                          iconSize: compactCard ? 19 : 24,
                           tooltip: 'Edit tournament configuration',
                           onPressed: widget.preview ? null : () => _editTournament(event),
                           icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
                         ),
                       if (event['_can_manage_event'] == true)
                         IconButton(
+                          visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
+                          padding: EdgeInsets.all(compactCard ? 6 : 8),
+                          constraints: BoxConstraints(
+                            minWidth: compactCard ? 36 : 48,
+                            minHeight: compactCard ? 36 : 48,
+                          ),
+                          iconSize: compactCard ? 19 : 24,
                           tooltip: 'Ask Organizer AI',
                           onPressed: widget.preview ? null : () => _openEventAI(event),
                           icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
@@ -287,14 +332,20 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                           event['name']?.toString() ?? 'Event',
                           maxLines: compactCard ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: compactCard ? 16 : 18,
+                            fontWeight: FontWeight.w900,
+                            height: 1.2,
+                            decoration: TextDecoration.none,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${event['status']} · ${event['capacity']} slots · ${event['starts_at']}',
                           maxLines: compactCard ? 3 : 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10, height: 1.3),
+                          style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10.5, height: 1.3, decoration: TextDecoration.none),
                         ),
                       ],
                     ),
@@ -346,6 +397,8 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       const _ModuleRow(icon: Icons.leaderboard_outlined, title: 'Scoring and qualification', detail: 'Deterministic points, tie-breakers and standings'),
           ],
         ),
+          ),
+        ),
       ),
     );
   }
@@ -362,22 +415,99 @@ class _EventPreviewRow extends StatelessWidget {
 }
 
 class _DeskStat extends StatelessWidget {
-  const _DeskStat({required this.icon, required this.label, required this.value});
-  final IconData icon; final String label, value;
+  const _DeskStat({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool compact;
+
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: KomnivoTheme.surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: KomnivoTheme.line)),
-    child: Row(children: [Icon(icon, color: KomnivoTheme.cyan), const SizedBox(width: 12), Expanded(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(label, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11)),
-          const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
-      ))]),
+    constraints: BoxConstraints(minHeight: compact ? 112 : 64),
+    padding: EdgeInsets.all(compact ? 10 : 14),
+    decoration: BoxDecoration(
+      color: KomnivoTheme.surface,
+      borderRadius: BorderRadius.circular(compact ? 15 : 17),
+      border: Border.all(color: KomnivoTheme.line),
+    ),
+    child: compact
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: KomnivoTheme.cyan.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: KomnivoTheme.cyan, size: 17),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: KomnivoTheme.muted,
+                  fontSize: 10,
+                  height: 1.2,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Icon(icon, color: KomnivoTheme.cyan),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: KomnivoTheme.muted,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
   );
 }
 
