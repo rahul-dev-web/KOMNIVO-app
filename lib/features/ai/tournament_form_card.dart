@@ -695,10 +695,21 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                   child: Text(_loadError!, textAlign: TextAlign.center),
                 ))
               : SafeArea(
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 560;
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: Form(
+                            key: _formKey,
+                            child: ListView(
+                              padding: EdgeInsets.fromLTRB(
+                                compact ? 12 : 22,
+                                12,
+                                compact ? 12 : 22,
+                                22,
+                              ),
                       children: [
                         Container(
                           padding: const EdgeInsets.all(14),
@@ -1127,8 +1138,12 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                           ),
                         ),
                         const SizedBox(height: 24),
-                      ],
-                    ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
     );
