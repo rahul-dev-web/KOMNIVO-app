@@ -55,6 +55,111 @@ class KomnivoRepository {
     return result == true;
   }
 
+  /// Returns true only when the authenticated user has a server-resolved
+  /// Organizer Desk capability or an explicit event staff assignment.
+  ///
+  /// This is a UI visibility check, not the security boundary: event data and
+  /// operations remain protected by RLS and permission-checked RPCs.
+  Future<bool> canAccessOrganizerDesk() async {
+    final user = client.auth.currentUser;
+    if (user == null) return false;
+
+    Future<bool> hasPermissionSafely({
+      required String permissionKey,
+      required String scopeType,
+      required String scopeId,
+    }) async {
+      try {
+        return await hasPermission(
+          permissionKey: permissionKey,
+          scopeType: scopeType,
+          scopeId: scopeId,
+        );
+      } catch (_) {
+        // A failed or unavailable permission resolver must never reveal the
+        // Organizer Desk entry point.
+        return false;
+      }
+    }
+
+    // Community managers may need the desk even before creating their first
+    // tournament. The resolver also honours custom community-role grants.
+    try {
+      final rows = await client.from('communities').select('id').limit(100);
+      final communityIds = List<Map<String, dynamic>>.from(rows)
+          .map((row) => row['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final checks = await Future.wait(communityIds.map((id) =>
+          hasPermissionSafely(
+            permissionKey: 'community.manage_structure',
+            scopeType: 'community',
+            scopeId: id,
+          )));
+      if (checks.any((allowed) => allowed)) return true;
+    } catch (_) {
+      // Continue with event ownership and event-staff scopes.
+    }
+
+    final ownedEventIds = <String>{};
+    try {
+      final rows = await client
+          .from('events')
+          .select('id')
+          .eq('organizer_id', user.id)
+          .limit(200);
+      ownedEventIds.addAll(List<Map<String, dynamic>>.from(rows)
+          .map((row) => row['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty));
+    } catch (_) {
+      // A community-level role or an explicit staff assignment may still
+      // grant access even when this query is unavailable.
+    }
+
+    final assignedEventIds = <String>{};
+    try {
+      final rows = await client
+          .from('event_staff_assignments')
+          .select('event_id')
+          .eq('user_id', user.id)
+          .limit(200);
+      assignedEventIds.addAll(List<Map<String, dynamic>>.from(rows)
+          .map((row) => row['event_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty));
+    } catch (_) {
+      // Fail closed for this path; do not infer access from client-side roles.
+    }
+
+    final eventIds = <String>{...ownedEventIds, ...assignedEventIds};
+    if (eventIds.isEmpty) return false;
+
+    final checks = await Future.wait(eventIds.map((eventId) async {
+      if (ownedEventIds.contains(eventId) &&
+          await hasPermissionSafely(
+            permissionKey: 'event.manage',
+            scopeType: 'event',
+            scopeId: eventId,
+          )) {
+        return true;
+      }
+
+      // event.view is granted by the canonical resolver to an explicitly
+      // assigned event/stage/group/match staff member. Ordinary participants
+      // are not considered here because their IDs are never read from the
+      // event_staff_assignments query above.
+      if (assignedEventIds.contains(eventId)) {
+        return hasPermissionSafely(
+          permissionKey: 'event.view',
+          scopeType: 'event',
+          scopeId: eventId,
+        );
+      }
+      return false;
+    }));
+
+    return checks.any((allowed) => allowed);
+  }
+
   /// Starts a server-bound LiveOps session for a platform Match ID.
   Future<Map<String, dynamic>> startLiveOpsSession({
     required String matchId,
