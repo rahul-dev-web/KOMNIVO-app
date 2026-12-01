@@ -188,6 +188,9 @@ void main() {
 
     expect(find.text('Organiser workspace'), findsOneWidget);
     expect(find.byType(Scaffold), findsOneWidget);
+    expect(find.text('Ready'), findsOneWidget);
+    expect(find.text('Human approval'), findsOneWidget);
+    expect(find.text('Enabled'), findsOneWidget);
     final subtitle = tester.widget<Text>(
       find.text('Event operations, approvals and moderation'),
     );
