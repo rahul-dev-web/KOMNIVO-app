@@ -6,14 +6,20 @@ import 'package:komnivo/features/shell/app_shell.dart';
 import 'package:komnivo/features/ai/tournament_form_card.dart';
 import 'package:komnivo/features/ai/ai_assistant_screen.dart';
 
-Future<void> _pumpKOMNIVO(WidgetTester tester) async {
+Future<void> _pumpKOMNIVO(
+    WidgetTester tester, {
+    Future<bool>? organizerAccessOverride,
+  }) async {
   tester.view.physicalSize = const Size(430, 900);
   tester.view.devicePixelRatio = 1;
   await tester.pumpWidget(
     MaterialApp(
       theme: KomnivoTheme.dark.copyWith(platform: TargetPlatform.android),
       navigatorObservers: [AppShellBackObserver()],
-      home: const AppShell(preview: true),
+      home: AppShell(
+        preview: true,
+        organizerAccessOverride: organizerAccessOverride,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -120,6 +126,48 @@ void main() {
 
     expect(labels, ['Community', 'Compete', 'Store', 'Team', 'DM']);
     expect(tester.widget<NavigationBar>(navigationBar).selectedIndex, 0);
+  });
+
+  testWidgets('Organizer Desk is a role-aware floating action, not a sixth tab',
+      (tester) async {
+    addTearDown(() => _resetTestView(tester));
+    await _pumpKOMNIVO(
+      tester,
+      organizerAccessOverride: Future<bool>.value(true),
+    );
+
+    expect(find.byKey(const Key('organizer-desk-action')), findsOneWidget);
+    expect(find.text('Organizer Desk'), findsOneWidget);
+
+    final navigationBar = find.byType(NavigationBar);
+    final labels = tester
+        .widgetList<NavigationDestination>(
+          find.descendant(
+            of: navigationBar,
+            matching: find.byType(NavigationDestination),
+          ),
+        )
+        .map((destination) => destination.label)
+        .toList();
+    expect(labels, ['Community', 'Compete', 'Store', 'Team', 'DM']);
+
+    await tester.tap(find.byKey(const Key('organizer-desk-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('Organiser workspace'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Organizer Desk action stays hidden without resolved access',
+      (tester) async {
+    addTearDown(() => _resetTestView(tester));
+    await _pumpKOMNIVO(
+      tester,
+      organizerAccessOverride: Future<bool>.value(false),
+    );
+
+    expect(find.byKey(const Key('organizer-desk-action')), findsNothing);
+    expect(find.text('Organizer Desk'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Android Back from a main tab returns to Community', (tester) async {
