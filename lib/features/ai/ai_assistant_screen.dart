@@ -1215,41 +1215,75 @@ class _EventProposalCard extends StatelessWidget {
         ),
         if (isTournament && (pending || draft)) ...[
           const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-              child: draft
-                  ? const Text('PRIVATE DRAFT SAVED', style: TextStyle(color: KomnivoTheme.cyan, fontSize: 10, fontWeight: FontWeight.w900))
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackActions = constraints.maxWidth < 440;
+              final keepDraft = draft
+                  ? const Text(
+                      'PRIVATE DRAFT SAVED',
+                      style: TextStyle(
+                        color: KomnivoTheme.cyan,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    )
                   : OutlinedButton(
                       onPressed: busy ? null : onKeepDraft,
                       child: Text(busy ? 'Saving…' : 'Keep as Draft'),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
+                    );
+              final publish = FilledButton.icon(
                 onPressed: busy ? null : onPublish,
                 icon: const Icon(Icons.campaign_outlined),
                 label: Text(busy ? 'Publishing…' : 'Publish Tournament'),
-              ),
-            ),
-          ]),
+              );
+              return stackActions
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(alignment: Alignment.centerLeft, child: keepDraft),
+                        const SizedBox(height: 8),
+                        publish,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: keepDraft),
+                        const SizedBox(width: 10),
+                        Expanded(child: publish),
+                      ],
+                    );
+            },
+          ),
         ] else if (!isTournament && pending) ...[
           const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final reject = OutlinedButton(
                 onPressed: busy ? null : onReject,
                 child: const Text('Reject'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
+              );
+              final approve = FilledButton(
                 onPressed: busy ? null : onApprove,
                 child: Text(busy ? 'Processing…' : 'Approve draft'),
-              ),
-            ),
-          ]),
+              );
+              return constraints.maxWidth < 440
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        reject,
+                        const SizedBox(height: 8),
+                        approve,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: reject),
+                        const SizedBox(width: 10),
+                        Expanded(child: approve),
+                      ],
+                    );
+            },
+          ),
         ] else if (isTournament && status == 'published') ...[
           const SizedBox(height: 8),
           const Text('Published successfully. Registration has not been opened.', style: TextStyle(color: KomnivoTheme.cyan, fontSize: 11, fontWeight: FontWeight.w700)),
