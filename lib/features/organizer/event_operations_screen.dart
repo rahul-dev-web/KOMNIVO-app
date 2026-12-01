@@ -1122,8 +1122,15 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
   @override
   Widget build(BuildContext context) {
     final eventName = widget.event['name']?.toString() ?? 'Event';
+    final compact = MediaQuery.sizeOf(context).width < 560;
     return Scaffold(
-      appBar: AppBar(title: Text(eventName), actions: [
+      appBar: AppBar(
+        title: Text(
+          eventName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
         IconButton(
           tooltip: 'Event staff and scopes',
           onPressed: () => Navigator.push<void>(
@@ -1149,7 +1156,15 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
           final needsReview = data.results.where((row) => row['status'] != 'approved').toList();
           final groups = data.rounds.isEmpty ? <Map<String, dynamic>>[] : List<Map<String, dynamic>>.from(data.rounds.first['event_groups'] as List? ?? []);
 
-          return ListView(padding: const EdgeInsets.all(20), children: [
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: ListView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 24,
+                  vertical: compact ? 16 : 22,
+                ),
+                children: [
             if (_busy) const LinearProgressIndicator(),
             Container(
               padding: const EdgeInsets.all(16),
@@ -1171,7 +1186,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
             if (pending.isEmpty) const EmptyState(title: 'No registrations awaiting review', message: 'New applications will appear here.')
             else ...pending.map((row) {
               final team = row['teams'] is Map ? Map<String, dynamic>.from(row['teams'] as Map) : <String, dynamic>{};
-              return _OperationCard(
+              return OrganizerOperationCard(
                 title: team['name']?.toString() ?? 'Solo player registration',
                 subtitle: '${row['status']} · Captain ID ${(row['captain_user_id'] ?? '').toString().substring(0, 8)}…',
                 badge: row['status'] == 'waitlisted' ? 'WAITLIST' : 'PENDING',
@@ -1210,7 +1225,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                   final submitter = (row['submitted_by'] ?? '').toString();
                   final canReview = status == 'submitted' &&
                       _canEvent(data, 'event.registrations.manage');
-                  return _OperationCard(
+                  return OrganizerOperationCard(
                     title: team['name']?.toString() ?? 'Solo test submission',
                     subtitle: '${status.replaceAll('_', ' ').toUpperCase()} · ${players.length} roster member(s) · Submitted by ${submitter.length >= 8 ? submitter.substring(0, 8) : submitter}',
                     badge: 'TEST ONLY',
@@ -1245,19 +1260,22 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
             const SizedBox(height: 10),
             if (_canEvent(data, 'event.manage'))
               Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: _busy || eligible.length < 2 || data.rounds.isNotEmpty
-                      ? null : _generateRoadmap,
-                  icon: const Icon(Icons.account_tree_outlined),
-                  label: const Text('Generate Stage 1'),
+                alignment: compact ? Alignment.centerLeft : Alignment.centerRight,
+                child: SizedBox(
+                  width: compact ? double.infinity : null,
+                  child: FilledButton.icon(
+                    onPressed: _busy || eligible.length < 2 || data.rounds.isNotEmpty
+                        ? null : _generateRoadmap,
+                    icon: const Icon(Icons.account_tree_outlined),
+                    label: const Text('Generate Stage 1'),
+                  ),
                 ),
               ),
             const SizedBox(height: 10),
             if (groups.isNotEmpty)
               ...groups.map((group) {
                 final assigned = group['event_group_teams'] as List? ?? [];
-                return _OperationCard(
+                return OrganizerOperationCard(
                   title: group['label']?.toString() ?? 'Group',
                   subtitle: '${assigned.length} teams · balanced allocation',
                   badge: 'ROUND 1',
@@ -1278,7 +1296,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                     : null)?.toString() ?? '') ?? 1;
                 final isLastGenerated = roundNumber == (int.tryParse(data.rounds.last['round_number']?.toString() ?? '') ?? 0);
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _OperationCard(
+                  OrganizerOperationCard(
                     title: stage['name']?.toString() ?? 'Stage $roundNumber',
                     subtitle: '${stageGroups.length} groups · $stageMatches generated matches · ${stage['schedule_published_at'] == null ? 'schedule not published' : 'schedule v${stage['schedule_version'] ?? 1} published'}',
                     badge: (stage['status'] ?? 'draft').toString().toUpperCase(),
@@ -1293,7 +1311,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                   ...stageGroups.map((group) {
                     final idpReady = data.groupIdpChannels.any((channel) => channel['group_id'] == group['id']);
                     final assigned = group['event_group_teams'] as List? ?? [];
-                    return _OperationCard(
+                    return OrganizerOperationCard(
                       title: group['label']?.toString() ?? 'Group',
                       subtitle: '${assigned.length} teams · ${idpReady ? 'private IDP channel ready' : 'IDP channel pending read-back'}',
                       badge: 'GROUP',
@@ -1301,11 +1319,17 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                   }),
                   if (isLastGenerated && roundNumber < stageCount && _canEvent(data, 'event.matches.manage'))
                     Align(
-                      alignment: Alignment.centerRight,
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _advanceRoadmapStage(stage),
-                        icon: const Icon(Icons.skip_next),
-                        label: const Text('Generate next stage from approved results'),
+                      alignment: compact ? Alignment.centerLeft : Alignment.centerRight,
+                      child: SizedBox(
+                        width: compact ? double.infinity : null,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _advanceRoadmapStage(stage),
+                          icon: const Icon(Icons.skip_next),
+                          label: const Text(
+                            'Generate next stage from approved results',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
                     ),
                 ]);
@@ -1362,7 +1386,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
               if (_canMatch(data, matchId, 'match.credentials.release')) {
                 menuItems.add(const PopupMenuItem(value: 'room', child: Text('Add room credentials')));
               }
-              return _OperationCard(
+              return OrganizerOperationCard(
                 title: 'Match #${row['match_number']} · ${row['group_label'] ?? 'Unassigned group'}',
                 subtitle: '${participants.length} teams · ${row['status']} · ${row['starts_at'] ?? 'Time pending'}',
                 badge: (row['status'] ?? 'scheduled').toString().toUpperCase(),
@@ -1415,7 +1439,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                       : <String, dynamic>{};
                   return 'M${match['match_number'] ?? '—'}';
                 }).join(' → ');
-                return _OperationCard(
+                return OrganizerOperationCard(
                   title: '${lobby['lobby_code']} · ${lobby['status']}',
                   subtitle: matchLabels.isEmpty ? 'No linked matches' : matchLabels,
                   badge: 'LOBBY ID',
@@ -1438,7 +1462,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
               const Text('No opponent disputes currently require review.', style: TextStyle(color: KomnivoTheme.muted, fontSize: 11))
             else ...data.disputedConfirmations.where((row) => row['review_status'] != 'resolved').map((row) {
               final result = row['match_results'] is Map ? Map<String, dynamic>.from(row['match_results'] as Map) : <String, dynamic>{};
-              return _OperationCard(
+              return OrganizerOperationCard(
                 title: 'Match result · team ${(result['team_id'] ?? '').toString().substring(0, 8)}…',
                 subtitle: 'Opponent has disputed this submission.',
                 badge: 'DISPUTED',
@@ -1467,7 +1491,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                   ? Map<String, dynamic>.from(row['matches'] as Map)
                   : <String, dynamic>{};
               final matchId = matchDetails['id']?.toString();
-              return _OperationCard(
+              return OrganizerOperationCard(
                 title: team['name']?.toString() ?? 'Team result',
                 subtitle: 'Placement ${row['placement'] ?? '—'} · ${row['kills']} kills · ${row['status']}${disputed ? ' · dispute must be reviewed' : ''}',
                 badge: disputed ? 'DISPUTED' : 'REVIEW',
@@ -1502,7 +1526,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                   item['reported_placement'] != row['candidate_placement'] ||
                   item['reported_kills'] != row['candidate_kills']);
               final canReview = _canMatch(data, matchId, 'match.results.review');
-              return _OperationCard(
+              return OrganizerOperationCard(
                 title: team['name']?.toString() ?? 'OCR team candidate',
                 subtitle: 'Match ${match['match_number'] ?? '—'} · Provisional P${row['candidate_placement'] ?? '—'} / K${row['candidate_kills'] ?? '—'} · ${evidence.length} screenshot source(s)${evidenceConflict ? ' · conflicting readings' : ''}',
                 badge: evidenceConflict ? 'CONFLICT' : (row['review_status'] ?? 'NEEDS REVIEW').toString().replaceAll('_', ' ').toUpperCase(),
@@ -1543,7 +1567,10 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                 }).toList());
               },
             ),
-          ]);
+                ],
+              ),
+            ),
+          );
         },
       ),
     );
@@ -1583,32 +1610,109 @@ class _MatchSetup {
   final String? groupLabel;
 }
 
-class _OperationCard extends StatelessWidget {
-  const _OperationCard({required this.title, required this.subtitle, required this.badge, this.trailing, this.footer});
-  final String title, subtitle, badge;
+class OrganizerOperationCard extends StatelessWidget {
+  const OrganizerOperationCard({
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    this.trailing,
+    this.footer,
+  });
+
+  final String title;
+  final String subtitle;
+  final String badge;
   final Widget? trailing;
   final String? footer;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 9),
-    padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-    decoration: BoxDecoration(color: KomnivoTheme.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: KomnivoTheme.line)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4), Text(subtitle, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11)),
-        ])),
-        if (trailing != null) trailing!,
-      ]),
-      const SizedBox(height: 5),
-      Align(alignment: Alignment.centerLeft, child: Container(
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    final titleDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w800, height: 1.25),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            color: KomnivoTheme.muted,
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+      ],
+    );
+
+    final badgeWidget = Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(color: const Color(0xFF29234B), borderRadius: BorderRadius.circular(20)),
-        child: Text(badge, style: const TextStyle(color: KomnivoTheme.accent, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: .6)),
-      )),
-      if (footer != null) ...[const SizedBox(height: 8), Text(footer!, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10))],
-    ]),
-  );
+        decoration: BoxDecoration(
+          color: const Color(0xFF29234B),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          badge,
+          style: const TextStyle(
+            color: KomnivoTheme.accent,
+            fontWeight: FontWeight.w900,
+            fontSize: 9,
+            letterSpacing: .6,
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: EdgeInsets.fromLTRB(14, 12, compact ? 14 : 8, 12),
+      decoration: BoxDecoration(
+        color: KomnivoTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: KomnivoTheme.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (compact) ...[
+            titleDetails,
+            if (trailing != null) ...[
+              const SizedBox(height: 7),
+              Align(
+                alignment: Alignment.centerRight,
+                child: trailing!,
+              ),
+            ],
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: titleDetails),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  trailing!,
+                ],
+              ],
+            ),
+          const SizedBox(height: 7),
+          badgeWidget,
+          if (footer != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              footer!,
+              style: const TextStyle(
+                color: KomnivoTheme.muted,
+                fontSize: 10,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
