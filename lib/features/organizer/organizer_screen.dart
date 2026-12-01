@@ -193,7 +193,10 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
         )
       else
         const Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          // The row lives inside a vertical ListView, whose height is unbounded.
+          // Stretching on its vertical cross-axis requests an infinite height
+          // and causes Flutter Web to fail during mobile layout.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: _DeskStat(
