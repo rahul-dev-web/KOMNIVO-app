@@ -142,6 +142,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
         title: Text('Mark test registration $status?'),
         content: TextField(
           controller: note,
@@ -220,6 +223,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
           title: Text('Add direct-entry teams · Stage $targetRoundNumber'),
           content: SizedBox(
             width: 480,
@@ -270,19 +276,27 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
     final selectedRound = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
         title: const Text('Choose direct-entry stage'),
         content: SizedBox(
           width: 360,
-          child: Column(mainAxisSize: MainAxisSize.min, children: List.generate(stageCount, (index) {
-            final label = index < stageNames.length && stageNames[index].toString().trim().isNotEmpty
-                ? stageNames[index].toString()
-                : 'Stage ${index + 1}';
-            return ListTile(
-              title: Text(label),
-              subtitle: Text('Direct entry into stage ${index + 1}'),
-              onTap: () => Navigator.pop(dialogContext, index + 1),
-            );
-          })),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(stageCount, (index) {
+                final label = index < stageNames.length && stageNames[index].toString().trim().isNotEmpty
+                    ? stageNames[index].toString()
+                    : 'Stage ${index + 1}';
+                return ListTile(
+                  title: Text(label),
+                  subtitle: Text('Direct entry into stage ${index + 1}'),
+                  onTap: () => Navigator.pop(dialogContext, index + 1),
+                );
+              }),
+            ),
+          ),
         ),
       ),
     );
@@ -342,30 +356,35 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
     final selectedRound = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
         title: const Text('Choose a stage to publish'),
         content: SizedBox(
           width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(stageCount, (index) {
-              final round = index + 1;
-              final saved = publishedByRound[round];
-              final savedConfig = saved?['configuration'] is Map
-                  ? Map<String, dynamic>.from(saved!['configuration'] as Map)
-                  : <String, dynamic>{};
-              final defaultName = index < stageNames.length
-                  ? stageNames[index].toString()
-                  : 'Stage $round';
-              return ListTile(
-                leading: Icon(saved == null ? Icons.circle_outlined : Icons.check_circle_outline),
-                title: Text(savedConfig['stage_name']?.toString() ?? defaultName),
-                subtitle: Text(
-                  '${directCounts[round] ?? 0} direct-entry teams · '
-                  '${saved == null ? 'Roadmap not published' : 'Published v${saved['version']}'}',
-                ),
-                onTap: () => Navigator.pop(dialogContext, round),
-              );
-            }),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(stageCount, (index) {
+                final round = index + 1;
+                final saved = publishedByRound[round];
+                final savedConfig = saved?['configuration'] is Map
+                    ? Map<String, dynamic>.from(saved!['configuration'] as Map)
+                    : <String, dynamic>{};
+                final defaultName = index < stageNames.length
+                    ? stageNames[index].toString()
+                    : 'Stage $round';
+                return ListTile(
+                  leading: Icon(saved == null ? Icons.circle_outlined : Icons.check_circle_outline),
+                  title: Text(savedConfig['stage_name']?.toString() ?? defaultName),
+                  subtitle: Text(
+                    '${directCounts[round] ?? 0} direct-entry teams · '
+                    '${saved == null ? 'Roadmap not published' : 'Published v${saved['version']}'}',
+                  ),
+                  onTap: () => Navigator.pop(dialogContext, round),
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -411,6 +430,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
     final payload = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
         title: Text('Stage $selectedRound roadmap'),
         content: SizedBox(
           width: 520,
@@ -586,6 +608,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
           title: const Text('Create match'),
           content: SizedBox(
             width: 460,
@@ -714,6 +739,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
         title: const Text('Add room credentials'),
         content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: code, decoration: const InputDecoration(labelText: 'Room ID')),
@@ -963,6 +991,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
           title: const Text('Review screenshot evidence before rejection'),
           content: SizedBox(
             width: 520,
@@ -1020,6 +1051,9 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
       final values = await showDialog<Map<String, int>>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
           title: const Text('Confirm final match values'),
           content: SizedBox(
             width: 520,
