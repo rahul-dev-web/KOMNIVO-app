@@ -541,7 +541,13 @@ class EventStaffManagementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Event staff · $eventName')),
+    appBar: AppBar(
+      title: Text(
+        'Event staff · $eventName',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
     body: _EventStaffPanel(communityId: null, eventId: eventId, labels: _RoleManagementScreenState.staffRoles),
   );
 }
@@ -706,18 +712,27 @@ class _EventStaffPanelState extends State<_EventStaffPanel> {
       if (_events.isEmpty) return ListView(padding: const EdgeInsets.all(16), children: [
         _InfoBox(title: 'No community-linked events', body: 'Create or attach a tournament to this community. Community roles do not automatically grant tournament authority.'),
       ]);
-      return ListView(padding: const EdgeInsets.all(14), children: [
+      final compact = MediaQuery.sizeOf(context).width < 560;
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: ListView(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 14 : 24,
+              vertical: 16,
+            ),
+            children: [
         const Text('Event staff', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
         const Text('Assign staff at event, stage, group or match scope.', style: TextStyle(color: KomnivoTheme.muted, fontSize: 10)),
         const SizedBox(height: 10),
-        DropdownButtonFormField<String>(value: _eventId, decoration: const InputDecoration(labelText: 'Event'),
+        DropdownButtonFormField<String>(value: _eventId, isExpanded: true, decoration: const InputDecoration(labelText: 'Event'),
           items: _events.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString()))).toList(),
           onChanged: (v) async { setState(() { _eventId = v; _scopeId = null; }); await _refreshEvent(); }),
         const SizedBox(height: 8),
         if (!_canAssign) const _InfoBox(title: 'Read-only staff view', body: 'Your current event role does not include staff assignment. An event organiser or authorised Tournament Director/Competition Manager must assign staff.'),
         TextField(enabled: _canAssign, controller: _username, decoration: const InputDecoration(labelText: 'KOMNIVO username', prefixIcon: Icon(Icons.person_search_outlined))),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(value: _role, decoration: const InputDecoration(labelText: 'Staff role'),
+        DropdownButtonFormField<String>(value: _role, isExpanded: true, decoration: const InputDecoration(labelText: 'Staff role'),
           items: widget.labels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
           onChanged: !_canAssign ? null : _selectStaffRole),
         if (_role == 'competition_manager' || _role == 'tournament_director')
@@ -725,7 +740,7 @@ class _EventStaffPanelState extends State<_EventStaffPanel> {
         if (_role == 'match_operator')
           const Padding(padding: EdgeInsets.only(top: 4), child: Text('Match Operators must be restricted to a stage, group or single match.', style: TextStyle(color: KomnivoTheme.muted, fontSize: 9))),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(value: _scope, decoration: const InputDecoration(labelText: 'Scope'),
+        DropdownButtonFormField<String>(value: _scope, isExpanded: true, decoration: const InputDecoration(labelText: 'Scope'),
           items: _allowedScopesFor(_role).map((scope) => DropdownMenuItem(
             value: scope,
             child: Text(scope == 'event' ? 'Whole event' : scope == 'stage' ? 'Stage' : scope == 'group' ? 'Group' : 'Single match'),
@@ -733,7 +748,7 @@ class _EventStaffPanelState extends State<_EventStaffPanel> {
           onChanged: !_canAssign ? null : _selectStaffScope),
         if (_scope != 'event' && _scopes.isNotEmpty) ...[
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(value: _scopeId, decoration: InputDecoration(labelText: _scope),
+          DropdownButtonFormField<String>(value: _scopeId, isExpanded: true, decoration: InputDecoration(labelText: _scope),
             items: _scopes.map((r) => DropdownMenuItem(value: r['id'].toString(), child: Text(_scopeName(r)))).toList(),
             onChanged: (v) => setState(() => _scopeId = v)),
         ],
@@ -760,11 +775,19 @@ class _EventStaffPanelState extends State<_EventStaffPanel> {
           final name = profile['display_name']?.toString() ?? profile['username']?.toString() ?? r['user_id'].toString();
           final scopeId = r['match_id'] ?? r['group_id'] ?? r['stage_id'];
           return Card(child: ListTile(dense: true, title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${widget.labels[r['role_key']] ?? r['role_key']} · ${r['scope_type']}${scopeId == null ? '' : ' · $scopeId'}', style: const TextStyle(fontSize: 9)),
+            subtitle: Text(
+              '${widget.labels[r['role_key']] ?? r['role_key']} · ${r['scope_type']}${scopeId == null ? '' : ' · $scopeId'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 9),
+            ),
             trailing: IconButton(onPressed: _busy || !_canAssign ? null : () => _remove(r), icon: const Icon(Icons.person_remove_alt_1_outlined))));
         }),
         const _InfoBox(title: 'Scope boundaries', body: 'Community role access does not become event operational access. Server-side assignment and hierarchy guards remain authoritative.'),
-      ]);
+            ],
+          ),
+        ),
+      );
     },
   );
 }
