@@ -15,21 +15,41 @@ class SectionTitle extends StatelessWidget {
       children: [
         Text(
           title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: compact ? 20 : 22,
             fontWeight: FontWeight.w800,
+            decoration: TextDecoration.none,
           ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(
             subtitle!,
-            style: const TextStyle(color: KomnivoTheme.muted, height: 1.35),
+            maxLines: compact ? 3 : 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: KomnivoTheme.muted,
+              fontSize: compact ? 12.5 : 13,
+              height: 1.35,
+              decoration: TextDecoration.none,
+            ),
           ),
         ],
       ],
     );
 
     if (trailing == null) return heading;
+    if (compact && trailing is IconButton) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: heading),
+          trailing!,
+        ],
+      );
+    }
     if (compact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
