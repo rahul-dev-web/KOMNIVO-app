@@ -161,7 +161,16 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.all(20), children: [
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1080),
+        child: ListView(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 24,
+            vertical: compact ? 16 : 22,
+          ),
+          children: [
       SectionTitle('Organiser workspace', subtitle: 'Event operations, approvals and moderation', trailing: widget.onBack == null ? null : IconButton(onPressed: widget.onBack, icon: const Icon(Icons.close))),
       const SizedBox(height: 16),
       if (widget.preview) const PreviewBanner(),
@@ -239,34 +248,91 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(15),
               decoration: BoxDecoration(color: KomnivoTheme.surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: KomnivoTheme.line)),
-              child: Row(children: [
-                Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFF282348), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.emoji_events, color: KomnivoTheme.accent)),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(event['name']?.toString() ?? 'Event', style: const TextStyle(fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 4),
-                  Text('${event['status']} · ${event['capacity']} slots · ${event['starts_at']}', style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10)),
-                ])),
-                if (event['_can_manage_event'] == true &&
-                    event['status']?.toString() == 'draft' &&
-                    event['community_id'] != null)
-                  IconButton(
-                    tooltip: 'Edit tournament configuration',
-                    onPressed: widget.preview ? null : () => _editTournament(event),
-                    icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
-                  ),
-                if (event['_can_manage_event'] == true)
-                  IconButton(
-                    tooltip: 'Ask Organizer AI',
-                    onPressed: widget.preview ? null : () => _openEventAI(event),
-                    icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
-                  ),
-                IconButton(
-                  tooltip: 'Open event operations',
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventOperationsScreen(event: event))),
-                  icon: const Icon(Icons.open_in_new, color: KomnivoTheme.cyan),
-                ),
-              ]),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compactCard = constraints.maxWidth < 560;
+                  final actions = Wrap(
+                    spacing: 2,
+                    runSpacing: 2,
+                    children: [
+                      if (event['_can_manage_event'] == true &&
+                          event['status']?.toString() == 'draft' &&
+                          event['community_id'] != null)
+                        IconButton(
+                          tooltip: 'Edit tournament configuration',
+                          onPressed: widget.preview ? null : () => _editTournament(event),
+                          icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
+                        ),
+                      if (event['_can_manage_event'] == true)
+                        IconButton(
+                          tooltip: 'Ask Organizer AI',
+                          onPressed: widget.preview ? null : () => _openEventAI(event),
+                          icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
+                        ),
+                      IconButton(
+                        tooltip: 'Open event operations',
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => EventOperationsScreen(event: event)),
+                        ),
+                        icon: const Icon(Icons.open_in_new, color: KomnivoTheme.cyan),
+                      ),
+                    ],
+                  );
+                  final eventDetails = Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          event['name']?.toString() ?? 'Event',
+                          maxLines: compactCard ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${event['status']} · ${event['capacity']} slots · ${event['starts_at']}',
+                          maxLines: compactCard ? 3 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10, height: 1.3),
+                        ),
+                      ],
+                    ),
+                  );
+                  final eventIdentity = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF282348),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: const Icon(Icons.emoji_events, color: KomnivoTheme.accent),
+                      ),
+                      const SizedBox(width: 12),
+                      eventDetails,
+                    ],
+                  );
+                  return compactCard
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            eventIdentity,
+                            const SizedBox(height: 6),
+                            Align(alignment: Alignment.centerRight, child: actions),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: eventIdentity),
+                            const SizedBox(width: 8),
+                            actions,
+                          ],
+                        );
+                },
+              ),
             )).toList());
           },
         ),
@@ -278,7 +344,10 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       const _ModuleRow(icon: Icons.meeting_room_outlined, title: 'Room access', detail: 'Time and eligibility-controlled room details'),
       const _ModuleRow(icon: Icons.fact_check_outlined, title: 'Evidence and disputes', detail: 'Review OCR candidates, evidence and opponent confirmation'),
       const _ModuleRow(icon: Icons.leaderboard_outlined, title: 'Scoring and qualification', detail: 'Deterministic points, tie-breakers and standings'),
-    ]);
+          ],
+        ),
+      ),
+    );
   }
 }
 
