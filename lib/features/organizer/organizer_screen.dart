@@ -277,7 +277,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
             if (events.isEmpty) return const EmptyState(title: 'No events created', message: 'Publish your first event above to open its complete operations desk.');
             return Column(children: events.map((event) => Container(
               margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(15),
+              padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(color: KomnivoTheme.surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: KomnivoTheme.line)),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -315,6 +315,13 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                           icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
                         ),
                       IconButton(
+                        visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
+                        padding: EdgeInsets.all(compactCard ? 6 : 8),
+                        constraints: BoxConstraints(
+                          minWidth: compactCard ? 36 : 48,
+                          minHeight: compactCard ? 36 : 48,
+                        ),
+                        iconSize: compactCard ? 19 : 24,
                         tooltip: 'Open event operations',
                         onPressed: () => Navigator.push(
                           context,
@@ -354,8 +361,8 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 42,
-                        height: 42,
+                        width: compactCard ? 38 : 42,
+                        height: compactCard ? 38 : 42,
                         decoration: BoxDecoration(
                           color: const Color(0xFF282348),
                           borderRadius: BorderRadius.circular(13),
