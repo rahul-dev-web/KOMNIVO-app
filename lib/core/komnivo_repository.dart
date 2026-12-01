@@ -116,43 +116,80 @@ class KomnivoRepository {
       // grant access even when this query is unavailable.
     }
 
-    final assignedEventIds = <String>{};
+    final assignedRows = <Map<String, dynamic>>[];
     try {
       final rows = await client
           .from('event_staff_assignments')
-          .select('event_id')
+          .select('event_id,scope_type,stage_id,group_id,match_id')
           .eq('user_id', user.id)
           .limit(200);
-      assignedEventIds.addAll(List<Map<String, dynamic>>.from(rows)
-          .map((row) => row['event_id']?.toString() ?? '')
-          .where((id) => id.isNotEmpty));
+      assignedRows.addAll(List<Map<String, dynamic>>.from(rows));
     } catch (_) {
       // Fail closed for this path; do not infer access from client-side roles.
     }
 
+    final assignedEventIds = assignedRows
+        .map((row) => row['event_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
     final eventIds = <String>{...ownedEventIds, ...assignedEventIds};
     if (eventIds.isEmpty) return false;
 
+    const eventDeskPermissions = [
+      'event.manage',
+      'event.registrations.manage',
+      'event.matches.operate',
+      'event.results.review',
+      'event.disputes.review',
+      'event.audit.read',
+    ];
+    const matchDeskPermissions = [
+      'match.operate',
+      'match.credentials.release',
+      'match.results.review',
+      'match.disputes.review',
+    ];
+
     final checks = await Future.wait(eventIds.map((eventId) async {
-      if (ownedEventIds.contains(eventId) &&
-          await hasPermissionSafely(
-            permissionKey: 'event.manage',
-            scopeType: 'event',
-            scopeId: eventId,
-          )) {
-        return true;
+      if (ownedEventIds.contains(eventId)) {
+        final ownerChecks = await Future.wait(eventDeskPermissions.map((key) =>
+            hasPermissionSafely(
+              permissionKey: key,
+              scopeType: 'event',
+              scopeId: eventId,
+            )));
+        if (ownerChecks.any((allowed) => allowed)) return true;
       }
 
-      // event.view is granted by the canonical resolver to an explicitly
-      // assigned event/stage/group/match staff member. Ordinary participants
-      // are not considered here because their IDs are never read from the
-      // event_staff_assignments query above.
-      if (assignedEventIds.contains(eventId)) {
-        return hasPermissionSafely(
-          permissionKey: 'event.view',
-          scopeType: 'event',
-          scopeId: eventId,
-        );
+      // Do not use event.view here: it also grants access to ordinary
+      // registered players and read-only broadcast/support staff. Admit only
+      // assignment scopes that carry an actual operations/review capability.
+      final scopes = assignedRows.where(
+        (row) => row['event_id']?.toString() == eventId,
+      );
+      for (final scope in scopes) {
+        final scopeType = scope['scope_type']?.toString() ?? 'event';
+        final scopeId = switch (scopeType) {
+          'stage' => scope['stage_id']?.toString() ?? '',
+          'group' => scope['group_id']?.toString() ?? '',
+          'match' => scope['match_id']?.toString() ?? '',
+          _ => eventId,
+        };
+        if (scopeId.isEmpty) continue;
+
+        final permissions = switch (scopeType) {
+          'match' => matchDeskPermissions,
+          'stage' => const ['stage.manage'],
+          'group' => const ['group.manage'],
+          _ => eventDeskPermissions,
+        };
+        final scopeChecks = await Future.wait(permissions.map((key) =>
+            hasPermissionSafely(
+              permissionKey: key,
+              scopeType: scopeType,
+              scopeId: scopeId,
+            )));
+        if (scopeChecks.any((allowed) => allowed)) return true;
       }
       return false;
     }));
