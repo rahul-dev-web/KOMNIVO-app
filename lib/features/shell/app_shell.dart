@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/komnivo_logo.dart';
+import '../../core/komnivo_repository.dart';
+import '../../core/komnivo_theme.dart';
 import '../ai/ai_assistant_screen.dart';
 import '../community/community_screen.dart';
 import '../compete/compete_screen.dart';
 import '../inbox/inbox_screen.dart';
 import '../inbox/notifications_screen.dart';
 import '../liveops/liveops_screen.dart';
+import '../organizer/organizer_screen.dart';
 import '../profile/profile_screen.dart';
 import '../teams/teams_screen.dart';
 import '../store/store_screen.dart';
@@ -68,8 +71,16 @@ class AppShellBackObserver extends NavigatorObserver {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.preview = false});
+  const AppShell({
+    super.key,
+    this.preview = false,
+    @visibleForTesting this.organizerAccessOverride,
+  });
   final bool preview;
+
+  /// Test seam for exercising role-gated shell UI without a live Supabase session.
+  @visibleForTesting
+  final Future<bool>? organizerAccessOverride;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -81,12 +92,17 @@ class _AppShellState extends State<AppShell> {
   bool _showLiveOps = false;
   bool _showProfile = false;
   bool _exitDialogShowing = false;
+  late final Future<bool> _organizerAccessFuture;
 
   late final VoidCallback _routeBackCallback = _returnToCommunity;
 
   @override
   void initState() {
     super.initState();
+    _organizerAccessFuture = widget.organizerAccessOverride ??
+        (widget.preview
+            ? Future<bool>.value(false)
+            : KomnivoRepository.instance.canAccessOrganizerDesk());
     AppShellBackNavigation.register(_routeBackCallback);
   }
 
@@ -260,6 +276,42 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         body: SafeArea(child: body),
+        floatingActionButton: (!_showLiveOps && !_showProfile)
+            ? FutureBuilder<bool>(
+                future: _organizerAccessFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.data != true) return const SizedBox.shrink();
+                  return FloatingActionButton.extended(
+                    key: const Key('organizer-desk-action'),
+                    heroTag: 'komnivo-organizer-desk',
+                    tooltip: 'Open Organizer Desk',
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => OrganizerScreen(
+                          preview: widget.preview,
+                          onBack: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.dashboard_customize_rounded, size: 22),
+                    label: const Text(
+                      'Organizer Desk',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: .2,
+                      ),
+                    ),
+                    backgroundColor: KomnivoTheme.accent,
+                    foregroundColor: Colors.white,
+                    elevation: 8,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  );
+                },
+              )
+            : null,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         bottomNavigationBar: (_showLiveOps || _showProfile)
             ? null
             : NavigationBar(
