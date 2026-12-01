@@ -165,17 +165,30 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       SectionTitle('Organiser workspace', subtitle: 'Event operations, approvals and moderation', trailing: widget.onBack == null ? null : IconButton(onPressed: widget.onBack, icon: const Icon(Icons.close))),
       const SizedBox(height: 16),
       if (widget.preview) const PreviewBanner(),
-      GridView.count(
-        crossAxisCount: MediaQuery.sizeOf(context).width > 760 ? 3 : 1,
-        shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-        childAspectRatio: MediaQuery.sizeOf(context).width > 760 ? 2.2 : 3.4,
-        crossAxisSpacing: 10, mainAxisSpacing: 10,
-        children: const [
-          _DeskStat(icon: Icons.event_available, label: 'Event setup', value: 'Ready'),
-          _DeskStat(icon: Icons.fact_check_outlined, label: 'Result review', value: 'Human approval'),
-          _DeskStat(icon: Icons.history, label: 'Audit trail', value: 'Enabled'),
-        ],
-      ),
+      if (MediaQuery.sizeOf(context).width > 760)
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 2.2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          children: const [
+            _DeskStat(icon: Icons.event_available, label: 'Event setup', value: 'Ready'),
+            _DeskStat(icon: Icons.fact_check_outlined, label: 'Result review', value: 'Human approval'),
+            _DeskStat(icon: Icons.history, label: 'Audit trail', value: 'Enabled'),
+          ],
+        )
+      else
+        const Column(
+          children: [
+            _DeskStat(icon: Icons.event_available, label: 'Event setup', value: 'Ready'),
+            SizedBox(height: 10),
+            _DeskStat(icon: Icons.fact_check_outlined, label: 'Result review', value: 'Human approval'),
+            SizedBox(height: 10),
+            _DeskStat(icon: Icons.history, label: 'Audit trail', value: 'Enabled'),
+          ],
+        ),
       const SizedBox(height: 18),
       FutureBuilder<bool>(
         future: _canCreateTournamentFuture,
