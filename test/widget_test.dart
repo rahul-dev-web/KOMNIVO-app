@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:komnivo/core/komnivo_theme.dart';
+import 'package:komnivo/core/ui.dart';
 import 'package:komnivo/features/shell/app_shell.dart';
+import 'package:komnivo/features/organizer/organizer_screen.dart';
+import 'package:komnivo/features/organizer/event_operations_screen.dart';
 import 'package:komnivo/features/ai/tournament_form_card.dart';
 import 'package:komnivo/features/ai/ai_assistant_screen.dart';
 
@@ -167,6 +170,110 @@ void main() {
 
     expect(find.byKey(const Key('organizer-desk-action')), findsNothing);
     expect(find.text('Organizer Desk'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Organizer workspace fits a narrow 320px mobile screen',
+      (tester) async {
+    addTearDown(() => _resetTestView(tester));
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KomnivoTheme.dark,
+        home: const Scaffold(
+          body: SafeArea(child: OrganizerScreen(preview: true)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Organiser workspace'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -520));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Section headers move action controls below the title on mobile',
+      (tester) async {
+    addTearDown(() => _resetTestView(tester));
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KomnivoTheme.dark,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(14),
+            child: SectionTitle(
+              'Match operations',
+              subtitle: 'Select scheduled matches to group them under one generated Lobby ID',
+              trailing: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(onPressed: () {}, child: const Text('Publish roadmap')),
+                  OutlinedButton(onPressed: () {}, child: const Text('Direct-entry teams')),
+                  OutlinedButton(onPressed: () {}, child: const Text('Create lobby')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final titleY = tester.getTopLeft(find.text('Match operations')).dy;
+    final actionY = tester.getTopLeft(find.text('Publish roadmap')).dy;
+    expect(actionY, greaterThan(titleY));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Event operation cards stack review actions on narrow screens',
+      (tester) async {
+    addTearDown(() => _resetTestView(tester));
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KomnivoTheme.dark,
+        home: Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              OrganizerOperationCard(
+                title: 'A very long tournament registration title that should wrap cleanly',
+                subtitle: 'Pending · Captain ID 12345678 · Team and roster details must remain readable on a small phone screen',
+                badge: 'PENDING REVIEW',
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    IconButton(
+                      tooltip: 'Reject registration',
+                      onPressed: () {},
+                      icon: const Icon(Icons.close),
+                    ),
+                    IconButton(
+                      tooltip: 'Approve registration',
+                      onPressed: () {},
+                      icon: const Icon(Icons.check_circle),
+                    ),
+                  ],
+                ),
+                footer: 'Additional review information remains readable below the card content.',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('PENDING REVIEW'), findsOneWidget);
+    expect(find.byTooltip('Approve registration'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
