@@ -649,9 +649,17 @@ class _LiveOpsScreenState extends State<LiveOpsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 980),
+        child: ListView(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 24,
+            vertical: compact ? 16 : 22,
+          ),
+          children: [
       SectionTitle('LiveOps Assistant', subtitle: 'Same-phone screen observation and voice guidance', trailing: widget.onBack == null ? null : IconButton(onPressed: widget.onBack, icon: const Icon(Icons.close))),
       const SizedBox(height: 14),
       if (widget.preview) const PreviewBanner(),
@@ -772,8 +780,11 @@ class _LiveOpsScreenState extends State<LiveOpsScreen> {
       ),
       const SizedBox(height: 14),
       const _PrivacyCard(),
-    ],
-  );
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PrivacyCard extends StatelessWidget {
