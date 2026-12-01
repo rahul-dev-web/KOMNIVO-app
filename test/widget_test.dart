@@ -181,14 +181,18 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: KomnivoTheme.dark,
-        home: const Scaffold(
-          body: SafeArea(child: OrganizerScreen(preview: true)),
-        ),
+        home: const OrganizerScreen(preview: true),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Organiser workspace'), findsOneWidget);
+    expect(find.byType(Scaffold), findsOneWidget);
+    final subtitle = tester.widget<Text>(
+      find.text('Event operations, approvals and moderation'),
+    );
+    expect(subtitle.style?.fontSize, 12.5);
+    expect(subtitle.style?.decoration, TextDecoration.none);
     expect(tester.takeException(), isNull);
 
     await tester.drag(find.byType(ListView).first, const Offset(0, -520));
