@@ -8,19 +8,48 @@ class SectionTitle extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
-          Text(subtitle!, style: const TextStyle(color: KomnivoTheme.muted)),
+          Text(
+            subtitle!,
+            style: const TextStyle(color: KomnivoTheme.muted, height: 1.35),
+          ),
         ],
-      ])),
-      if (trailing != null) trailing!,
-    ],
-  );
+      ],
+    );
+
+    if (trailing == null) return heading;
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading,
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerLeft, child: trailing!),
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(child: heading),
+        const SizedBox(width: 12),
+        trailing!,
+      ],
+    );
+  }
 }
 
 class MetricCard extends StatelessWidget {
