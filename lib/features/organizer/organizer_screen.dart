@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../ai/ai_assistant_screen.dart';
 import '../ai/tournament_form_card.dart';
 import '../../core/komnivo_theme.dart';
+import '../../core/komnivo_repository.dart';
 import '../../core/ui.dart';
 import 'event_operations_screen.dart';
 
@@ -18,11 +19,40 @@ class OrganizerScreen extends StatefulWidget {
 class _OrganizerScreenState extends State<OrganizerScreen> {
   final String _status = 'Create and manage tournament drafts from the structured organiser workflow.';
   Future<List<Map<String, dynamic>>>? _eventsFuture;
+  late final Future<bool> _canCreateTournamentFuture;
 
   @override
   void initState() {
     super.initState();
+    _canCreateTournamentFuture = _canCreateTournaments();
     if (!widget.preview) _eventsFuture = _loadEvents();
+  }
+
+  Future<bool> _canCreateTournaments() async {
+    if (widget.preview || Supabase.instance.client.auth.currentUser == null) {
+      return false;
+    }
+    try {
+      final rows = await Supabase.instance.client
+          .from('communities')
+          .select('id')
+          .limit(100);
+      final ids = List<Map<String, dynamic>>.from(rows)
+          .map((row) => row['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty);
+      for (final id in ids) {
+        if (await KomnivoRepository.instance.hasPermission(
+          permissionKey: 'community.manage_structure',
+          scopeType: 'community',
+          scopeId: id,
+        )) {
+          return true;
+        }
+      }
+    } catch (_) {
+      // A failed permission check must not expose tournament-creation actions.
+    }
+    return false;
   }
 
   Future<List<Map<String, dynamic>>> _loadEvents() async {
@@ -39,7 +69,22 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
     final rows = await client.from('events').select('*, games(name,code), communities(id,name)')
         .inFilter('id', eventIds.toList())
         .order('created_at', ascending: false).limit(30);
-    return List<Map<String, dynamic>>.from(rows);
+    final events = List<Map<String, dynamic>>.from(rows);
+    final manageChecks = await Future.wait(events.map((event) async {
+      try {
+        return await KomnivoRepository.instance.hasPermission(
+          permissionKey: 'event.manage',
+          scopeType: 'event',
+          scopeId: event['id'].toString(),
+        );
+      } catch (_) {
+        return false;
+      }
+    }));
+    for (var index = 0; index < events.length; index++) {
+      events[index]['_can_manage_event'] = manageChecks[index];
+    }
+    return events;
   }
 
   void _reloadEvents() => setState(() => _eventsFuture = _loadEvents());
@@ -132,32 +177,38 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
         ],
       ),
       const SizedBox(height: 18),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: KomnivoTheme.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: KomnivoTheme.line),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Structured tournament setup', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 7),
-          const Text(
-            'Use Organizer AI for contextual data assistance, then create a tournament with the dedicated form and explicit draft approval.',
-            style: TextStyle(color: KomnivoTheme.muted, fontSize: 12, height: 1.35),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: widget.preview ? null : _openOrganizerAI,
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Open Organizer AI'),
+      FutureBuilder<bool>(
+        future: _canCreateTournamentFuture,
+        builder: (context, permissionSnapshot) {
+          if (permissionSnapshot.data != true) return const SizedBox.shrink();
+          return Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: KomnivoTheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: KomnivoTheme.line),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(_status, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11)),
-        ]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Structured tournament setup', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 7),
+              const Text(
+                'Use Organizer AI for contextual data assistance, then create a tournament with the dedicated form and explicit draft approval.',
+                style: TextStyle(color: KomnivoTheme.muted, fontSize: 12, height: 1.35),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: widget.preview ? null : _openOrganizerAI,
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('Open Organizer AI'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(_status, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11)),
+            ]),
+          );
+        },
       ),
       const SizedBox(height: 22),
       SectionTitle('Your events', subtitle: 'Manage registrations, matches, room access and verified results', trailing: IconButton(onPressed: widget.preview ? null : _reloadEvents, icon: const Icon(Icons.refresh))),
@@ -183,17 +234,20 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                   const SizedBox(height: 4),
                   Text('${event['status']} · ${event['capacity']} slots · ${event['starts_at']}', style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10)),
                 ])),
-                if (event['status']?.toString() == 'draft' && event['community_id'] != null)
+                if (event['_can_manage_event'] == true &&
+                    event['status']?.toString() == 'draft' &&
+                    event['community_id'] != null)
                   IconButton(
                     tooltip: 'Edit tournament configuration',
                     onPressed: widget.preview ? null : () => _editTournament(event),
                     icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
                   ),
-                IconButton(
-                  tooltip: 'Ask Organizer AI',
-                  onPressed: widget.preview ? null : () => _openEventAI(event),
-                  icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
-                ),
+                if (event['_can_manage_event'] == true)
+                  IconButton(
+                    tooltip: 'Ask Organizer AI',
+                    onPressed: widget.preview ? null : () => _openEventAI(event),
+                    icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
+                  ),
                 IconButton(
                   tooltip: 'Open event operations',
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventOperationsScreen(event: event))),
