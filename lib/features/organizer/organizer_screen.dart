@@ -427,256 +427,649 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 560;
+    final spacing = compact ? 12.0 : 16.0;
     return Scaffold(
       backgroundColor: KomnivoTheme.background,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080),
-        child: ListView(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 14 : 24,
-            vertical: compact ? 16 : 22,
-          ),
-          children: [
-      SectionTitle('Organiser workspace', subtitle: 'Event operations, approvals and moderation', trailing: widget.onBack == null ? null : IconButton(onPressed: widget.onBack, icon: const Icon(Icons.close))),
-      const SizedBox(height: 16),
-      if (widget.preview) const PreviewBanner(),
-      if (MediaQuery.sizeOf(context).width > 760)
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 2.2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          children: const [
-            _DeskStat(icon: Icons.event_available, label: 'Event setup', value: 'Ready'),
-            _DeskStat(icon: Icons.fact_check_outlined, label: 'Result review', value: 'Human approval'),
-            _DeskStat(icon: Icons.history, label: 'Audit trail', value: 'Enabled'),
-          ],
-        )
-      else
-        const Row(
-          // The row lives inside a vertical ListView, whose height is unbounded.
-          // Stretching on its vertical cross-axis requests an infinite height
-          // and causes Flutter Web to fail during mobile layout.
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _DeskStat(
-                icon: Icons.event_available,
-                label: 'Event setup',
-                value: 'Ready',
-                compact: true,
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: ListView(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 14 : 24,
+                vertical: compact ? 16 : 22,
               ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: _DeskStat(
-                icon: Icons.fact_check_outlined,
-                label: 'Result review',
-                value: 'Human approval',
-                compact: true,
-              ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: _DeskStat(
-                icon: Icons.history,
-                label: 'Audit trail',
-                value: 'Enabled',
-                compact: true,
-              ),
-            ),
-          ],
-        ),
-      const SizedBox(height: 18),
-      FutureBuilder<bool>(
-        future: _canCreateTournamentFuture,
-        builder: (context, permissionSnapshot) {
-          if (permissionSnapshot.data != true) return const SizedBox.shrink();
-          return Container(
-            padding: EdgeInsets.all(compact ? 14 : 18),
-            decoration: BoxDecoration(
-              color: KomnivoTheme.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: KomnivoTheme.line),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Structured tournament setup', style: TextStyle(fontSize: compact ? 16 : 18, fontWeight: FontWeight.w900, color: Colors.white)),
-              const SizedBox(height: 7),
-              const Text(
-                'Use Organizer AI for contextual data assistance, then create a tournament with the dedicated form and explicit draft approval.',
-                style: TextStyle(color: KomnivoTheme.muted, fontSize: 12, height: 1.35),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: widget.preview ? null : _openOrganizerAI,
-                  icon: const Icon(Icons.auto_awesome),
-                  style: FilledButton.styleFrom(
-                    minimumSize: Size.fromHeight(compact ? 42 : 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    textStyle: TextStyle(fontSize: compact ? 13 : 14, fontWeight: FontWeight.w700),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  label: const Text('Open Organizer AI'),
+              children: [
+                SectionTitle(
+                  'Organizer Desk',
+                  subtitle: 'Your events, tournament operations and review queues',
+                  trailing: widget.onBack == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Close Organizer Desk',
+                          onPressed: widget.onBack,
+                          icon: const Icon(Icons.close),
+                        ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(_status, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11)),
-            ]),
-          );
-        },
-      ),
-      const SizedBox(height: 22),
-      SectionTitle('Your events', subtitle: 'Registrations, matches, rooms and verified results', trailing: IconButton(onPressed: widget.preview ? null : _reloadEvents, icon: const Icon(Icons.refresh))),
-      const SizedBox(height: 10),
-      if (widget.preview)
-        const _EventPreviewRow()
-      else
-        FutureBuilder<List<Map<String, dynamic>>>(
-          future: _eventsFuture,
-          builder: (context, snapshot) {
-            final events = snapshot.data ?? [];
-            if (snapshot.connectionState == ConnectionState.waiting) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
-            if (events.isEmpty) return const EmptyState(title: 'No events created', message: 'Publish your first event above to open its complete operations desk.');
-            return Column(children: events.map((event) => Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(color: KomnivoTheme.surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: KomnivoTheme.line)),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compactCard = constraints.maxWidth < 560;
-                  final actions = Wrap(
-                    spacing: 2,
-                    runSpacing: 2,
-                    children: [
-                      if (event['_can_manage_event'] == true &&
-                          event['status']?.toString() == 'draft' &&
-                          event['community_id'] != null)
-                        IconButton(
-                          visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
-                          padding: EdgeInsets.all(compactCard ? 6 : 8),
-                          constraints: BoxConstraints(
-                            minWidth: compactCard ? 36 : 48,
-                            minHeight: compactCard ? 36 : 48,
-                          ),
-                          iconSize: compactCard ? 19 : 24,
-                          tooltip: 'Edit tournament configuration',
-                          onPressed: widget.preview ? null : () => _editTournament(event),
-                          icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
-                        ),
-                      if (event['_can_manage_event'] == true)
-                        IconButton(
-                          visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
-                          padding: EdgeInsets.all(compactCard ? 6 : 8),
-                          constraints: BoxConstraints(
-                            minWidth: compactCard ? 36 : 48,
-                            minHeight: compactCard ? 36 : 48,
-                          ),
-                          iconSize: compactCard ? 19 : 24,
-                          tooltip: 'Ask Organizer AI',
-                          onPressed: widget.preview ? null : () => _openEventAI(event),
-                          icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
-                        ),
-                      IconButton(
-                        visualDensity: compactCard ? VisualDensity.compact : VisualDensity.standard,
-                        padding: EdgeInsets.all(compactCard ? 6 : 8),
-                        constraints: BoxConstraints(
-                          minWidth: compactCard ? 36 : 48,
-                          minHeight: compactCard ? 36 : 48,
-                        ),
-                        iconSize: compactCard ? 19 : 24,
-                        tooltip: 'Open event operations',
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => EventOperationsScreen(event: event)),
-                        ),
-                        icon: const Icon(Icons.open_in_new, color: KomnivoTheme.cyan),
-                      ),
-                    ],
-                  );
-                  final eventDetails = Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          event['name']?.toString() ?? 'Event',
-                          maxLines: compactCard ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: compactCard ? 16 : 18,
-                            fontWeight: FontWeight.w900,
-                            height: 1.2,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${event['status']} · ${event['capacity']} slots · ${event['starts_at']}',
-                          maxLines: compactCard ? 3 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: KomnivoTheme.muted, fontSize: 10.5, height: 1.3, decoration: TextDecoration.none),
-                        ),
-                      ],
+                if (widget.preview) ...[
+                  const SizedBox(height: 12),
+                  const PreviewBanner(),
+                ],
+                SizedBox(height: spacing),
+                SectionTitle(
+                  'Overview',
+                  subtitle: 'Live workload for tournaments you own or are assigned to',
+                ),
+                const SizedBox(height: 10),
+                if (widget.preview)
+                  const _OrganizerOverviewCards(
+                    stats: _OrganizerOverviewStats(
+                      activeEvents: 0,
+                      pendingApprovals: 0,
+                      upcomingMatches: 0,
                     ),
-                  );
-                  final eventIdentity = Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: compactCard ? 38 : 42,
-                        height: compactCard ? 38 : 42,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF282348),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: const Icon(Icons.emoji_events, color: KomnivoTheme.accent),
-                      ),
-                      const SizedBox(width: 12),
-                      eventDetails,
-                    ],
-                  );
-                  return compactCard
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            eventIdentity,
-                            const SizedBox(height: 6),
-                            Align(alignment: Alignment.centerRight, child: actions),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(child: eventIdentity),
-                            const SizedBox(width: 8),
-                            actions,
-                          ],
+                  )
+                else
+                  FutureBuilder<_OrganizerOverviewStats>(
+                    future: _overviewFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const _OrganizerOverviewCards.loading();
+                      }
+                      if (snapshot.hasError || snapshot.data == null) {
+                        return const _OrganizerOverviewCards.unavailable();
+                      }
+                      return _OrganizerOverviewCards(stats: snapshot.data!);
+                    },
+                  ),
+                SizedBox(height: spacing + 4),
+                SectionTitle(
+                  'My Tournaments',
+                  subtitle: 'Created and assigned tournaments',
+                  trailing: IconButton(
+                    tooltip: 'Refresh tournaments',
+                    onPressed: widget.preview ? null : _reloadEvents,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (widget.preview)
+                  const _EventPreviewRow()
+                else
+                  FutureBuilder<List<Map<String, dynamic>>>(
+                    future: _eventsFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
                         );
-                },
-              ),
-            )).toList());
-          },
-        ),
-      const SizedBox(height: 18),
-      const Text('Platform operations', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 10),
-      const _ModuleRow(icon: Icons.people_alt_outlined, title: 'Registration & roster control', detail: 'Approvals, waitlists, check-in and roster locks'),
-      const _ModuleRow(icon: Icons.account_tree_outlined, title: 'Groups, rounds & schedules', detail: 'Tournament structure and match allocation'),
-      const _ModuleRow(icon: Icons.meeting_room_outlined, title: 'Room access', detail: 'Time and eligibility-controlled room details'),
-      const _ModuleRow(icon: Icons.fact_check_outlined, title: 'Evidence and disputes', detail: 'Review OCR candidates, evidence and opponent confirmation'),
-      const _ModuleRow(icon: Icons.leaderboard_outlined, title: 'Scoring and qualification', detail: 'Deterministic points, tie-breakers and standings'),
-          ],
-        ),
+                      }
+                      if (snapshot.hasError) {
+                        return _DashboardMessage(
+                          icon: Icons.cloud_off_outlined,
+                          title: 'Could not load your tournaments',
+                          message: 'Check your connection and try again. Permission errors will not be converted into an empty event list.',
+                          actionLabel: 'Retry',
+                          onPressed: _reloadEvents,
+                        );
+                      }
+                      final events = snapshot.data ?? const <Map<String, dynamic>>[];
+                      if (events.isEmpty) {
+                        return FutureBuilder<bool>(
+                          future: _canCreateTournamentFuture,
+                          builder: (context, permissionSnapshot) {
+                            final canCreate = permissionSnapshot.data == true;
+                            return _DashboardMessage(
+                              icon: Icons.emoji_events_outlined,
+                              title: 'No tournaments assigned yet',
+                              message: canCreate
+                                  ? 'Create a tournament draft with Organizer AI. Tournaments you own or are assigned to will appear here.'
+                                  : 'When an organiser assigns you to a tournament, it will appear here.',
+                              actionLabel: canCreate ? 'Open Organizer AI' : null,
+                              onPressed: canCreate ? _openOrganizerAI : null,
+                            );
+                          },
+                        );
+                      }
+                      return Column(
+                        children: events.map((event) => _buildEventCard(event, compact)).toList(),
+                      );
+                    },
+                  ),
+                SizedBox(height: spacing + 4),
+                SectionTitle(
+                  'Workspace Modules',
+                  subtitle: 'Open the correct event queue with your server-resolved permissions',
+                ),
+                const SizedBox(height: 10),
+                if (widget.preview)
+                  const _DashboardMessage(
+                    icon: Icons.lock_outline,
+                    title: 'Connect an authorised account',
+                    message: 'Registration, matches, results and staff controls appear when the backend confirms an eligible event scope.',
+                  )
+                else
+                  FutureBuilder<List<Map<String, dynamic>>>(
+                    future: _eventsFuture,
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData || snapshot.hasError) {
+                        return const _DashboardMessage(
+                          icon: Icons.shield_outlined,
+                          title: 'Modules unavailable',
+                          message: 'Load your assigned tournaments before opening operational modules.',
+                        );
+                      }
+                      final events = snapshot.data!;
+                      final canRegister = events.any(
+                        (event) => event['_can_manage_registrations'] == true,
+                      );
+                      final canOperateMatches = events.any(
+                        (event) => event['_can_operate_matches'] == true,
+                      );
+                      final canReviewResults = events.any(
+                        (event) => event['_can_review_results'] == true,
+                      );
+                      final canManageStaff = events.any(
+                        (event) => event['_can_assign_staff'] == true,
+                      );
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final columns = constraints.maxWidth >= 760
+                              ? 3
+                              : constraints.maxWidth >= 480
+                                  ? 2
+                                  : 1;
+                          return GridView.count(
+                            crossAxisCount: columns,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                            childAspectRatio: columns == 1 ? 3.25 : 1.9,
+                            children: [
+                              _OrganizerModuleCard(
+                                title: 'Registration',
+                                subtitle: 'Real and isolated test-registration queues',
+                                icon: Icons.how_to_reg_outlined,
+                                enabled: canRegister,
+                                onTap: canRegister
+                                    ? () => _openOperationsModule(
+                                          'Choose tournament · Registration',
+                                          (items) => items
+                                              .where((event) => event['_can_manage_registrations'] == true)
+                                              .toList(),
+                                          section: OrganizerOperationsSection.registration,
+                                        )
+                                    : null,
+                              ),
+                              _OrganizerModuleCard(
+                                title: 'Match Operations',
+                                subtitle: 'Groups, matches, check-in and room status',
+                                icon: Icons.sports_esports_outlined,
+                                enabled: canOperateMatches,
+                                onTap: canOperateMatches
+                                    ? () => _openOperationsModule(
+                                          'Choose tournament · Match Operations',
+                                          (items) => items
+                                              .where((event) => event['_can_operate_matches'] == true)
+                                              .toList(),
+                                          section: OrganizerOperationsSection.matchOperations,
+                                        )
+                                    : null,
+                              ),
+                              _OrganizerModuleCard(
+                                title: 'Results & Evidence',
+                                subtitle: 'OCR candidates, disputes and approvals',
+                                icon: Icons.fact_check_outlined,
+                                enabled: canReviewResults,
+                                onTap: canReviewResults
+                                    ? () => _openOperationsModule(
+                                          'Choose tournament · Results & Evidence',
+                                          (items) => items
+                                              .where((event) => event['_can_review_results'] == true)
+                                              .toList(),
+                                          section: OrganizerOperationsSection.resultsEvidence,
+                                        )
+                                    : null,
+                              ),
+                              _OrganizerModuleCard(
+                                title: 'Staff Management',
+                                subtitle: 'Event staff and scoped assignments',
+                                icon: Icons.badge_outlined,
+                                enabled: canManageStaff,
+                                onTap: canManageStaff
+                                    ? () => _openOperationsModule(
+                                          'Choose tournament · Staff Management',
+                                          (items) => items
+                                              .where((event) => event['_can_assign_staff'] == true)
+                                              .toList(),
+                                          staffManagement: true,
+                                        )
+                                    : null,
+                              ),
+                              _OrganizerModuleCard(
+                                title: 'Organizer AI',
+                                subtitle: 'Plan tournaments and prepare structured drafts',
+                                icon: Icons.auto_awesome_outlined,
+                                enabled: true,
+                                onTap: _openOrganizerAI,
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildEventCard(Map<String, dynamic> event, bool compact) {
+    final canManage = event['_can_manage_event'] == true;
+    final canOpenOperations = event['_can_open_operations'] == true;
+    final actions = Wrap(
+      spacing: 2,
+      runSpacing: 2,
+      children: [
+        if (canManage &&
+            event['status']?.toString() == 'draft' &&
+            event['community_id'] != null)
+          IconButton(
+            visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+            padding: EdgeInsets.all(compact ? 6 : 8),
+            constraints: BoxConstraints(
+              minWidth: compact ? 36 : 48,
+              minHeight: compact ? 36 : 48,
+            ),
+            iconSize: compact ? 19 : 24,
+            tooltip: 'Edit tournament configuration',
+            onPressed: widget.preview ? null : () => _editTournament(event),
+            icon: const Icon(Icons.edit_outlined, color: KomnivoTheme.cyan),
+          ),
+        if (canManage)
+          IconButton(
+            visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+            padding: EdgeInsets.all(compact ? 6 : 8),
+            constraints: BoxConstraints(
+              minWidth: compact ? 36 : 48,
+              minHeight: compact ? 36 : 48,
+            ),
+            iconSize: compact ? 19 : 24,
+            tooltip: 'Ask Organizer AI',
+            onPressed: widget.preview ? null : () => _openEventAI(event),
+            icon: const Icon(Icons.auto_awesome, color: KomnivoTheme.accent),
+          ),
+        if (canOpenOperations)
+          IconButton(
+            visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+            padding: EdgeInsets.all(compact ? 6 : 8),
+            constraints: BoxConstraints(
+              minWidth: compact ? 36 : 48,
+              minHeight: compact ? 36 : 48,
+            ),
+            iconSize: compact ? 19 : 24,
+            tooltip: 'Open event operations',
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => EventOperationsScreen(event: event),
+              ),
+            ).then((_) {
+              if (mounted) _reloadEvents();
+            }),
+            icon: const Icon(Icons.open_in_new, color: KomnivoTheme.cyan),
+          ),
+      ],
+    );
+
+    final eventDetails = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            event['name']?.toString() ?? 'Event',
+            maxLines: compact ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 16 : 18,
+              fontWeight: FontWeight.w900,
+              height: 1.2,
+              decoration: TextDecoration.none,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '\${event['status'] ?? 'Status unavailable'} · \${event['capacity'] ?? '—'} slots · \${event['starts_at'] ?? 'Schedule pending'}',
+            maxLines: compact ? 3 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: KomnivoTheme.muted,
+              fontSize: 10.5,
+              height: 1.3,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: KomnivoTheme.surface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: KomnivoTheme.line),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compactCard = constraints.maxWidth < 560;
+          return compactCard
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF282348),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(
+                            Icons.emoji_events,
+                            color: KomnivoTheme.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        eventDetails,
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Align(alignment: Alignment.centerRight, child: actions),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF282348),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: const Icon(
+                              Icons.emoji_events,
+                              color: KomnivoTheme.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          eventDetails,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    actions,
+                  ],
+                );
+        },
+      ),
+    );
+  }
+}
+
+class _OrganizerOverviewStats {
+  const _OrganizerOverviewStats({
+    required this.activeEvents,
+    required this.pendingApprovals,
+    required this.upcomingMatches,
+  });
+
+  final int activeEvents;
+  final int? pendingApprovals;
+  final int? upcomingMatches;
+}
+
+class _OrganizerOverviewCards extends StatelessWidget {
+  const _OrganizerOverviewCards({required this.stats});
+  const _OrganizerOverviewCards.loading() : stats = null;
+  const _OrganizerOverviewCards.unavailable() : stats = null;
+
+  final _OrganizerOverviewStats? stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = stats;
+    if (values == null) {
+      return const Row(
+        children: [
+          Expanded(child: _OrganizerMetricCard(label: 'Active events', value: '—', icon: Icons.event_available_outlined)),
+          SizedBox(width: 8),
+          Expanded(child: _OrganizerMetricCard(label: 'Pending approvals', value: '—', icon: Icons.fact_check_outlined)),
+          SizedBox(width: 8),
+          Expanded(child: _OrganizerMetricCard(label: 'Upcoming matches', value: '—', icon: Icons.sports_esports_outlined)),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _OrganizerMetricCard(
+          label: 'Active events',
+          value: values.activeEvents.toString(),
+          icon: Icons.event_available_outlined,
+        )),
+        const SizedBox(width: 8),
+        Expanded(child: _OrganizerMetricCard(
+          label: 'Pending approvals',
+          value: values.pendingApprovals?.toString() ?? '—',
+          icon: Icons.fact_check_outlined,
+        )),
+        const SizedBox(width: 8),
+        Expanded(child: _OrganizerMetricCard(
+          label: 'Upcoming matches',
+          value: values.upcomingMatches?.toString() ?? '—',
+          icon: Icons.sports_esports_outlined,
+        )),
+      ],
+    );
+  }
+}
+
+class _OrganizerMetricCard extends StatelessWidget {
+  const _OrganizerMetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    return Container(
+      constraints: BoxConstraints(minHeight: compact ? 96 : 110),
+      padding: EdgeInsets.all(compact ? 10 : 14),
+      decoration: BoxDecoration(
+        color: KomnivoTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: KomnivoTheme.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: KomnivoTheme.cyan, size: compact ? 18 : 20),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 20 : 24,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: KomnivoTheme.muted,
+              fontSize: compact ? 10 : 11,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrganizerModuleCard extends StatelessWidget {
+  const _OrganizerModuleCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.enabled,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: KomnivoTheme.surface,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(17),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: enabled ? KomnivoTheme.accent.withValues(alpha: .55) : KomnivoTheme.line,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: KomnivoTheme.accent.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  color: enabled ? KomnivoTheme.cyan : KomnivoTheme.muted,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: enabled ? Colors.white : KomnivoTheme.muted,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: KomnivoTheme.muted,
+                        fontSize: 10,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                enabled ? Icons.chevron_right_rounded : Icons.lock_outline_rounded,
+                color: enabled ? KomnivoTheme.cyan : KomnivoTheme.muted,
+                size: 19,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashboardMessage extends StatelessWidget {
+  const _DashboardMessage({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: KomnivoTheme.surface,
+      borderRadius: BorderRadius.circular(17),
+      border: Border.all(color: KomnivoTheme.line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: KomnivoTheme.cyan, size: 22),
+        const SizedBox(height: 8),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
+        const SizedBox(height: 5),
+        Text(message, style: const TextStyle(color: KomnivoTheme.muted, fontSize: 11, height: 1.4)),
+        if (actionLabel != null && onPressed != null) ...[
+          const SizedBox(height: 10),
+          FilledButton.tonal(
+            onPressed: onPressed,
+            child: Text(actionLabel!),
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 class _EventPreviewRow extends StatelessWidget {
