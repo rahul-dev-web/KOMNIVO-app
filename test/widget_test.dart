@@ -199,6 +199,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Organizer Desk'), findsOneWidget);
+    final subtitle = tester.widget<Text>(
+      find.text('Your events, tournament operations and review queues'),
+    );
+    expect(subtitle.style?.fontSize, 12.5);
+    expect(subtitle.style?.decoration, TextDecoration.none);
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Active events'), findsOneWidget);
     expect(find.text('Pending approvals'), findsOneWidget);
@@ -218,11 +223,6 @@ void main() {
     expect(find.text('Staff Management'), findsOneWidget);
     expect(find.text('Organizer AI'), findsOneWidget);
     expect(find.byType(Scaffold), findsOneWidget);
-    final subtitle = tester.widget<Text>(
-      find.text('Your events, tournament operations and review queues'),
-    );
-    expect(subtitle.style?.fontSize, 12.5);
-    expect(subtitle.style?.decoration, TextDecoration.none);
     expect(tester.takeException(), isNull);
 
     await tester.drag(find.byType(ListView).first, const Offset(0, -520));
