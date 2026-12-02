@@ -86,28 +86,71 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   // Community is the first destination shown at app launch; Home is intentionally removed.
   int _index = 0;
   bool _showLiveOps = false;
   bool _showProfile = false;
   bool _exitDialogShowing = false;
-  late final Future<bool> _organizerAccessFuture;
+  late Future<bool> _organizerAccessFuture;
 
   late final VoidCallback _routeBackCallback = _returnToCommunity;
 
   @override
   void initState() {
     super.initState();
-    _organizerAccessFuture = widget.organizerAccessOverride ??
-        (widget.preview
-            ? Future<bool>.value(false)
-            : KomnivoRepository.instance.canAccessOrganizerDesk());
+    WidgetsBinding.instance.addObserver(this);
+    _organizerAccessFuture = _resolveOrganizerAccess();
     AppShellBackNavigation.register(_routeBackCallback);
+  }
+
+  Future<bool> _resolveOrganizerAccess() async {
+    final override = widget.organizerAccessOverride;
+    if (override != null) return override;
+    if (widget.preview) return false;
+    try {
+      return await KomnivoRepository.instance.canAccessOrganizerDesk();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _refreshOrganizerAccess() {
+    if (!mounted) return;
+    setState(() => _organizerAccessFuture = _resolveOrganizerAccess());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshOrganizerAccess();
+    }
+  }
+
+  Future<void> _openOrganizerDesk() async {
+    // Re-resolve at the moment of navigation as role assignments can be revoked
+    // while this shell remains mounted.
+    final allowed = await _resolveOrganizerAccess();
+    if (!mounted) return;
+    setState(() => _organizerAccessFuture = Future<bool>.value(allowed));
+    if (!allowed) {
+      showMessage(context, 'Organizer Desk access is no longer available for this account.');
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => OrganizerScreen(
+          preview: widget.preview,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
+    _refreshOrganizerAccess();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppShellBackNavigation.unregister(_routeBackCallback);
     super.dispose();
   }
@@ -285,14 +328,7 @@ class _AppShellState extends State<AppShell> {
                     key: const Key('organizer-desk-action'),
                     heroTag: 'komnivo-organizer-desk',
                     tooltip: 'Open Organizer Desk',
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => OrganizerScreen(
-                          preview: widget.preview,
-                          onBack: () => Navigator.of(context).pop(),
-                        ),
-                      ),
-                    ),
+                    onPressed: _openOrganizerDesk,
                     icon: const Icon(Icons.dashboard_customize_rounded, size: 22),
                     label: const Text(
                       'Organizer Desk',
