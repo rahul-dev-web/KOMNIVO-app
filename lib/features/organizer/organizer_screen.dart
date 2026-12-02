@@ -45,13 +45,17 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           .map((row) => row['id']?.toString() ?? '')
           .where((id) => id.isNotEmpty);
       for (final id in ids) {
-        if (await KomnivoRepository.instance.hasPermission(
+        final canManageStructure = await KomnivoRepository.instance.hasPermission(
           permissionKey: 'community.manage_structure',
           scopeType: 'community',
           scopeId: id,
-        )) {
-          return true;
-        }
+        );
+        final hasOrganiserGrant = await KomnivoRepository.instance.hasPermission(
+          permissionKey: 'community.manage_invites',
+          scopeType: 'community',
+          scopeId: id,
+        );
+        if (canManageStructure && hasOrganiserGrant) return true;
       }
     } catch (_) {
       // A failed permission check must not expose tournament-creation actions.
