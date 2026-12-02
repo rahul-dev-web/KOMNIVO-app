@@ -132,7 +132,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // while this shell remains mounted.
     final allowed = await _resolveOrganizerAccess();
     if (!mounted) return;
-    setState(() => _organizerAccessFuture = Future<bool>.value(allowed));
+    setState(() {
+      _organizerAccessFuture = Future<bool>.value(allowed);
+    });
     if (!allowed) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
