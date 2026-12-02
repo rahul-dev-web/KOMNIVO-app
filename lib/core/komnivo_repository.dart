@@ -90,12 +90,22 @@ class KomnivoRepository {
           .map((row) => row['id']?.toString() ?? '')
           .where((id) => id.isNotEmpty)
           .toSet();
-      final checks = await Future.wait(communityIds.map((id) =>
-          hasPermissionSafely(
-            permissionKey: 'community.manage_structure',
-            scopeType: 'community',
-            scopeId: id,
-          )));
+      final checks = await Future.wait(communityIds.map((id) async {
+        final canManageStructure = await hasPermissionSafely(
+          permissionKey: 'community.manage_structure',
+          scopeType: 'community',
+          scopeId: id,
+        );
+        // manage_structure also includes built-in Moderators. Organizer Desk
+        // is reserved for Owner/Admin/Organiser (or an explicit custom grant),
+        // so require the server-resolved organiser-level invite capability too.
+        final hasOrganiserGrant = await hasPermissionSafely(
+          permissionKey: 'community.manage_invites',
+          scopeType: 'community',
+          scopeId: id,
+        );
+        return canManageStructure && hasOrganiserGrant;
+      }));
       if (checks.any((allowed) => allowed)) return true;
     } catch (_) {
       // Continue with event ownership and event-staff scopes.
