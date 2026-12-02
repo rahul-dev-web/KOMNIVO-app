@@ -161,6 +161,8 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       final scopeRows = assignedRows.where(
         (row) => row['event_id']?.toString() == eventId,
       );
+      final assignedStageIds = <String>{};
+      final assignedGroupIds = <String>{};
       var canManageScopedStructure = false;
       for (final scope in scopeRows) {
         final scopeType = scope['scope_type']?.toString();
@@ -169,27 +171,36 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           'group' => scope['group_id']?.toString() ?? '',
           _ => '',
         };
-        if (scopeId.isEmpty) continue;
+        if (scopeId.isEmpty || (scopeType != 'stage' && scopeType != 'group')) continue;
         final permissionKey = scopeType == 'stage' ? 'stage.manage' : 'group.manage';
+        var allowed = false;
         try {
-          canManageScopedStructure = await KomnivoRepository.instance.hasPermission(
+          allowed = await KomnivoRepository.instance.hasPermission(
             permissionKey: permissionKey,
             scopeType: scopeType!,
             scopeId: scopeId,
           );
         } catch (_) {
-          canManageScopedStructure = false;
+          allowed = false;
         }
-        if (canManageScopedStructure) break;
+        if (!allowed) continue;
+        canManageScopedStructure = true;
+        if (scopeType == 'stage') assignedStageIds.add(scopeId);
+        if (scopeType == 'group') assignedGroupIds.add(scopeId);
       }
 
       event['_can_manage_event'] = eventPermissions['event.manage'] == true;
       event['_can_manage_registrations'] =
           eventPermissions['event.registrations.manage'] == true;
-      event['_can_operate_matches'] =
+      event['_can_operate_all_matches'] =
           eventPermissions['event.matches.operate'] == true ||
+          eventPermissions['event.manage'] == true;
+      event['_can_operate_matches'] =
+          event['_can_operate_all_matches'] == true ||
           matchCanOperate ||
           canManageScopedStructure;
+      event['_assigned_stage_ids'] = assignedStageIds.toList();
+      event['_assigned_group_ids'] = assignedGroupIds.toList();
       event['_can_review_results'] =
           eventPermissions['event.results.review'] == true ||
           eventPermissions['event.disputes.review'] == true ||
@@ -239,14 +250,24 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
     }
 
     final manageableEventIds = events
-        .where((event) =>
-            event['_can_manage_event'] == true ||
-            event['_can_operate_matches'] == true)
+        .where((event) => event['_can_operate_all_matches'] == true)
         .map((event) => event['id'].toString())
         .toList();
     final scopedMatchIds = events
         .expand((event) =>
             (event['_assigned_match_ids'] as List? ?? const <String>[]))
+        .map((id) => id.toString())
+        .toSet()
+        .toList();
+    final scopedStageIds = events
+        .expand((event) =>
+            (event['_assigned_stage_ids'] as List? ?? const <String>[]))
+        .map((id) => id.toString())
+        .toSet()
+        .toList();
+    final scopedGroupIds = events
+        .expand((event) =>
+            (event['_assigned_group_ids'] as List? ?? const <String>[]))
         .map((id) => id.toString())
         .toSet()
         .toList();
@@ -268,6 +289,24 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
             .from('matches')
             .select('id,starts_at,status')
             .inFilter('id', scopedMatchIds)
+            .gte('starts_at', now)
+            .order('starts_at');
+        upcomingRows.addAll(List<Map<String, dynamic>>.from(rows));
+      }
+      if (scopedStageIds.isNotEmpty) {
+        final rows = await Supabase.instance.client
+            .from('matches')
+            .select('id,starts_at,status')
+            .inFilter('stage_id', scopedStageIds)
+            .gte('starts_at', now)
+            .order('starts_at');
+        upcomingRows.addAll(List<Map<String, dynamic>>.from(rows));
+      }
+      if (scopedGroupIds.isNotEmpty) {
+        final rows = await Supabase.instance.client
+            .from('matches')
+            .select('id,starts_at,status')
+            .inFilter('group_id', scopedGroupIds)
             .gte('starts_at', now)
             .order('starts_at');
         upcomingRows.addAll(List<Map<String, dynamic>>.from(rows));
