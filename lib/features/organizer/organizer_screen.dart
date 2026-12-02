@@ -18,7 +18,6 @@ class OrganizerScreen extends StatefulWidget {
 }
 
 class _OrganizerScreenState extends State<OrganizerScreen> {
-  final String _status = 'Create and manage tournament drafts from the structured organiser workflow.';
   Future<List<Map<String, dynamic>>>? _eventsFuture;
   Future<_OrganizerOverviewStats>? _overviewFuture;
   late final Future<bool> _canCreateTournamentFuture;
@@ -162,10 +161,27 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       final scopeRows = assignedRows.where(
         (row) => row['event_id']?.toString() == eventId,
       );
-      final canManageScopedStructure = scopeRows.any((row) {
-        final scopeType = row['scope_type']?.toString();
-        return scopeType == 'stage' || scopeType == 'group';
-      });
+      var canManageScopedStructure = false;
+      for (final scope in scopeRows) {
+        final scopeType = scope['scope_type']?.toString();
+        final scopeId = switch (scopeType) {
+          'stage' => scope['stage_id']?.toString() ?? '',
+          'group' => scope['group_id']?.toString() ?? '',
+          _ => '',
+        };
+        if (scopeId.isEmpty) continue;
+        final permissionKey = scopeType == 'stage' ? 'stage.manage' : 'group.manage';
+        try {
+          canManageScopedStructure = await KomnivoRepository.instance.hasPermission(
+            permissionKey: permissionKey,
+            scopeType: scopeType!,
+            scopeId: scopeId,
+          );
+        } catch (_) {
+          canManageScopedStructure = false;
+        }
+        if (canManageScopedStructure) break;
+      }
 
       event['_can_manage_event'] = eventPermissions['event.manage'] == true;
       event['_can_manage_registrations'] =
@@ -544,10 +560,54 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                 ),
                 const SizedBox(height: 10),
                 if (widget.preview)
-                  const _DashboardMessage(
-                    icon: Icons.lock_outline,
-                    title: 'Connect an authorised account',
-                    message: 'Registration, matches, results and staff controls appear when the backend confirms an eligible event scope.',
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = constraints.maxWidth >= 760
+                          ? 3
+                          : constraints.maxWidth >= 480
+                              ? 2
+                              : 1;
+                      return GridView.count(
+                        crossAxisCount: columns,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: columns == 1 ? 3.25 : 1.9,
+                        children: const [
+                          _OrganizerModuleCard(
+                            title: 'Registration',
+                            subtitle: 'Real and isolated test-registration queues',
+                            icon: Icons.how_to_reg_outlined,
+                            enabled: false,
+                          ),
+                          _OrganizerModuleCard(
+                            title: 'Match Operations',
+                            subtitle: 'Groups, matches, check-in and room status',
+                            icon: Icons.sports_esports_outlined,
+                            enabled: false,
+                          ),
+                          _OrganizerModuleCard(
+                            title: 'Results & Evidence',
+                            subtitle: 'OCR candidates, disputes and approvals',
+                            icon: Icons.fact_check_outlined,
+                            enabled: false,
+                          ),
+                          _OrganizerModuleCard(
+                            title: 'Staff Management',
+                            subtitle: 'Event staff and scoped assignments',
+                            icon: Icons.badge_outlined,
+                            enabled: false,
+                          ),
+                          _OrganizerModuleCard(
+                            title: 'Organizer AI',
+                            subtitle: 'Plan tournaments and prepare structured drafts',
+                            icon: Icons.auto_awesome_outlined,
+                            enabled: false,
+                          ),
+                        ],
+                      );
+                    },
                   )
                 else
                   FutureBuilder<List<Map<String, dynamic>>>(
