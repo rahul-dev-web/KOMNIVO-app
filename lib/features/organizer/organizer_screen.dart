@@ -311,7 +311,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                   ),
                   title: Text(event['name']?.toString() ?? 'Tournament'),
                   subtitle: Text(
-                    '\${event['status'] ?? 'Event'} · \${event['starts_at'] ?? 'Schedule pending'}',
+                    '${event['status'] ?? 'Event'} · ${event['starts_at'] ?? 'Schedule pending'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -746,7 +746,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '\${event['status'] ?? 'Status unavailable'} · \${event['capacity'] ?? '—'} slots · \${event['starts_at'] ?? 'Schedule pending'}',
+            '${event['status'] ?? 'Status unavailable'} · ${event['capacity'] ?? '—'} slots · ${event['starts_at'] ?? 'Schedule pending'}',
             maxLines: compact ? 3 : 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
