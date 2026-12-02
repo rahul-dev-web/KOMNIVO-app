@@ -10,9 +10,21 @@ import '../../core/ui.dart';
 import '../community/role_management_screen.dart';
 import '../liveops/liveops_screen.dart';
 
+enum OrganizerOperationsSection {
+  registration,
+  matchOperations,
+  resultsEvidence,
+}
+
 class EventOperationsScreen extends StatefulWidget {
-  const EventOperationsScreen({super.key, required this.event});
+  const EventOperationsScreen({
+    super.key,
+    required this.event,
+    this.initialSection,
+  });
+
   final Map<String, dynamic> event;
+  final OrganizerOperationsSection? initialSection;
 
   @override
   State<EventOperationsScreen> createState() => _EventOperationsScreenState();
@@ -22,6 +34,10 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
   late Future<_EventData> _future;
   bool _busy = false;
   final Set<String> _selectedMatchIds = <String>{};
+  final GlobalKey _registrationSectionKey = GlobalKey();
+  final GlobalKey _matchOperationsSectionKey = GlobalKey();
+  final GlobalKey _resultsEvidenceSectionKey = GlobalKey();
+  bool _initialSectionScrollScheduled = false;
   SupabaseClient get _client => Supabase.instance.client;
 
   @override
@@ -114,6 +130,28 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
   }
 
   void _reload() => setState(() => _future = _load());
+
+  void _scheduleInitialSectionScroll() {
+    if (_initialSectionScrollScheduled || widget.initialSection == null) return;
+    _initialSectionScrollScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = switch (widget.initialSection!) {
+        OrganizerOperationsSection.registration => _registrationSectionKey,
+        OrganizerOperationsSection.matchOperations => _matchOperationsSectionKey,
+        OrganizerOperationsSection.resultsEvidence => _resultsEvidenceSectionKey,
+      };
+      final targetContext = target.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: .04,
+        );
+      }
+    });
+  }
 
   bool _canEvent(_EventData data, String key) => data.eventPermissions[key] == true;
 
@@ -1184,6 +1222,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
           if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(snapshot.error.toString())));
           final data = snapshot.data!;
+          _scheduleInitialSectionScroll();
           final pending = data.registrations.where((row) => row['status'] == 'pending' || row['status'] == 'waitlisted').toList();
           final approved = data.registrations.where((row) => row['status'] == 'approved').toList();
           final eligible = approved.where((row) => row['team_id'] != null).toList();
@@ -1215,7 +1254,12 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
             ),
             const SizedBox(height: 22),
             if (_canEvent(data, 'event.registrations.manage'))
-            SectionTitle('Registration review', subtitle: 'Approve, waitlist or reject team applications', trailing: Text('${pending.length} pending', style: const TextStyle(color: KomnivoTheme.cyan, fontWeight: FontWeight.w800))),
+            SectionTitle(
+              'Registration review',
+              key: _registrationSectionKey,
+              subtitle: 'Approve, waitlist or reject team applications',
+              trailing: Text('${pending.length} pending', style: const TextStyle(color: KomnivoTheme.cyan, fontWeight: FontWeight.w800)),
+            ),
             const SizedBox(height: 10),
             if (pending.isEmpty) const EmptyState(title: 'No registrations awaiting review', message: 'New applications will appear here.')
             else ...pending.map((row) {
@@ -1372,6 +1416,7 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
             const SizedBox(height: 22),
             SectionTitle(
               'Match operations',
+              key: _matchOperationsSectionKey,
               subtitle: 'Select scheduled matches to group them under one generated Lobby ID',
               trailing: Wrap(spacing: 8, runSpacing: 6, children: [
                 if (_canEvent(data, 'event.manage')) ...[
@@ -1490,7 +1535,11 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
                 );
               }),
             const SizedBox(height: 22),
-            SectionTitle('Opponent disputes', subtitle: 'Review disputed confirmations before approving results'),
+            SectionTitle(
+              'Opponent disputes',
+              key: _resultsEvidenceSectionKey,
+              subtitle: 'Review disputed confirmations before approving results',
+            ),
             const SizedBox(height: 10),
             if (data.disputedConfirmations.isEmpty)
               const Text('No opponent disputes currently require review.', style: TextStyle(color: KomnivoTheme.muted, fontSize: 11))
