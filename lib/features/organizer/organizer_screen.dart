@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../ai/ai_assistant_screen.dart';
 import '../ai/tournament_form_card.dart';
+import '../community/role_management_screen.dart';
 import '../../core/komnivo_theme.dart';
 import '../../core/komnivo_repository.dart';
 import '../../core/ui.dart';
@@ -19,13 +20,17 @@ class OrganizerScreen extends StatefulWidget {
 class _OrganizerScreenState extends State<OrganizerScreen> {
   final String _status = 'Create and manage tournament drafts from the structured organiser workflow.';
   Future<List<Map<String, dynamic>>>? _eventsFuture;
+  Future<_OrganizerOverviewStats>? _overviewFuture;
   late final Future<bool> _canCreateTournamentFuture;
 
   @override
   void initState() {
     super.initState();
     _canCreateTournamentFuture = _canCreateTournaments();
-    if (!widget.preview) _eventsFuture = _loadEvents();
+    if (!widget.preview) {
+      _eventsFuture = _loadEvents();
+      _overviewFuture = _eventsFuture!.then(_loadOverviewStats);
+    }
   }
 
   Future<bool> _canCreateTournaments() async {
@@ -57,38 +62,298 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
 
   Future<List<Map<String, dynamic>>> _loadEvents() async {
     final client = Supabase.instance.client;
-    final userId = client.auth.currentUser!.id;
-    final scopes = await client.from('event_staff_assignments')
-        .select('event_id').eq('user_id', userId);
-    final owned = await client.from('events').select('id').eq('organizer_id', userId);
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) return <Map<String, dynamic>>[];
+
+    final scopes = await client
+        .from('event_staff_assignments')
+        .select('event_id,scope_type,stage_id,group_id,match_id')
+        .eq('user_id', userId)
+        .limit(500);
+    final owned = await client
+        .from('events')
+        .select('id')
+        .eq('organizer_id', userId)
+        .limit(200);
+
+    final assignedRows = List<Map<String, dynamic>>.from(scopes);
     final eventIds = <String>{
-      ...List<Map<String, dynamic>>.from(owned).map((row) => row['id'].toString()),
-      ...List<Map<String, dynamic>>.from(scopes).map((row) => row['event_id'].toString()),
-    };
+      ...List<Map<String, dynamic>>.from(owned)
+          .map((row) => row['id']?.toString() ?? ''),
+      ...assignedRows.map((row) => row['event_id']?.toString() ?? ''),
+    }..removeWhere((id) => id.isEmpty);
     if (eventIds.isEmpty) return <Map<String, dynamic>>[];
-    final rows = await client.from('events').select('*, games(name,code), communities(id,name)')
+
+    final rows = await client
+        .from('events')
+        .select('*, games(name,code), communities(id,name)')
         .inFilter('id', eventIds.toList())
-        .order('created_at', ascending: false).limit(30);
+        .order('created_at', ascending: false)
+        .limit(100);
     final events = List<Map<String, dynamic>>.from(rows);
-    final manageChecks = await Future.wait(events.map((event) async {
-      try {
-        return await KomnivoRepository.instance.hasPermission(
-          permissionKey: 'event.manage',
-          scopeType: 'event',
-          scopeId: event['id'].toString(),
+
+    const eventPermissionKeys = [
+      'event.manage',
+      'event.registrations.manage',
+      'event.matches.operate',
+      'event.results.review',
+      'event.disputes.review',
+      'event.staff.assign',
+    ];
+    const matchPermissionKeys = [
+      'match.operate',
+      'match.credentials.release',
+      'match.results.review',
+      'match.disputes.review',
+    ];
+
+    for (final event in events) {
+      final eventId = event['id'].toString();
+      final eventValues = await Future.wait(eventPermissionKeys.map((key) async {
+        try {
+          return await KomnivoRepository.instance.hasPermission(
+            permissionKey: key,
+            scopeType: 'event',
+            scopeId: eventId,
+          );
+        } catch (_) {
+          return false;
+        }
+      }));
+      final eventPermissions = Map<String, bool>.fromIterables(
+        eventPermissionKeys,
+        eventValues,
+      );
+
+      final assignedMatchIds = assignedRows
+          .where((row) =>
+              row['event_id']?.toString() == eventId &&
+              row['scope_type']?.toString() == 'match')
+          .map((row) => row['match_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+
+      var matchCanOperate = false;
+      var matchCanReviewResults = false;
+      for (final matchId in assignedMatchIds) {
+        final values = await Future.wait(matchPermissionKeys.map((key) async {
+          try {
+            return await KomnivoRepository.instance.hasPermission(
+              permissionKey: key,
+              scopeType: 'match',
+              scopeId: matchId,
+            );
+          } catch (_) {
+            return false;
+          }
+        }));
+        final matchPermissions = Map<String, bool>.fromIterables(
+          matchPermissionKeys,
+          values,
         );
-      } catch (_) {
-        return false;
+        matchCanOperate = matchCanOperate ||
+            matchPermissions['match.operate'] == true ||
+            matchPermissions['match.credentials.release'] == true;
+        matchCanReviewResults = matchCanReviewResults ||
+            matchPermissions['match.results.review'] == true ||
+            matchPermissions['match.disputes.review'] == true;
       }
-    }));
-    for (var index = 0; index < events.length; index++) {
-      events[index]['_can_manage_event'] = manageChecks[index];
+
+      final scopeRows = assignedRows.where(
+        (row) => row['event_id']?.toString() == eventId,
+      );
+      final canManageScopedStructure = scopeRows.any((row) {
+        final scopeType = row['scope_type']?.toString();
+        return scopeType == 'stage' || scopeType == 'group';
+      });
+
+      event['_can_manage_event'] = eventPermissions['event.manage'] == true;
+      event['_can_manage_registrations'] =
+          eventPermissions['event.registrations.manage'] == true;
+      event['_can_operate_matches'] =
+          eventPermissions['event.matches.operate'] == true ||
+          matchCanOperate ||
+          canManageScopedStructure;
+      event['_can_review_results'] =
+          eventPermissions['event.results.review'] == true ||
+          eventPermissions['event.disputes.review'] == true ||
+          matchCanReviewResults;
+      event['_can_assign_staff'] =
+          eventPermissions['event.staff.assign'] == true;
+      event['_can_open_operations'] =
+          event['_can_manage_event'] == true ||
+          event['_can_manage_registrations'] == true ||
+          event['_can_operate_matches'] == true ||
+          event['_can_review_results'] == true ||
+          event['_can_assign_staff'] == true;
+      event['_assigned_match_ids'] = assignedMatchIds.toList();
     }
     return events;
   }
 
-  void _reloadEvents() => setState(() => _eventsFuture = _loadEvents());
+  Future<_OrganizerOverviewStats> _loadOverviewStats(
+    List<Map<String, dynamic>> events,
+  ) async {
+    final activeEvents = events.where((event) {
+      final status = event['status']?.toString();
+      return status == 'published' ||
+          status == 'registration_open' ||
+          status == 'registration_closed' ||
+          status == 'live';
+    }).length;
 
+    final registrationEventIds = events
+        .where((event) => event['_can_manage_registrations'] == true)
+        .map((event) => event['id'].toString())
+        .toList();
+    int? pendingApprovals;
+    try {
+      if (registrationEventIds.isEmpty) {
+        pendingApprovals = 0;
+      } else {
+        final rows = await Supabase.instance.client
+            .from('event_registrations')
+            .select('id')
+            .inFilter('event_id', registrationEventIds)
+            .inFilter('status', ['pending', 'waitlisted']);
+        pendingApprovals = rows.length;
+      }
+    } catch (_) {
+      pendingApprovals = null;
+    }
+
+    final manageableEventIds = events
+        .where((event) =>
+            event['_can_manage_event'] == true ||
+            event['_can_operate_matches'] == true)
+        .map((event) => event['id'].toString())
+        .toList();
+    final scopedMatchIds = events
+        .expand((event) =>
+            (event['_assigned_match_ids'] as List? ?? const <String>[]))
+        .map((id) => id.toString())
+        .toSet()
+        .toList();
+    int? upcomingMatches;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final upcomingRows = <Map<String, dynamic>>[];
+      if (manageableEventIds.isNotEmpty) {
+        final rows = await Supabase.instance.client
+            .from('matches')
+            .select('id,starts_at,status')
+            .inFilter('event_id', manageableEventIds)
+            .gte('starts_at', now)
+            .order('starts_at');
+        upcomingRows.addAll(List<Map<String, dynamic>>.from(rows));
+      }
+      if (scopedMatchIds.isNotEmpty) {
+        final rows = await Supabase.instance.client
+            .from('matches')
+            .select('id,starts_at,status')
+            .inFilter('id', scopedMatchIds)
+            .gte('starts_at', now)
+            .order('starts_at');
+        upcomingRows.addAll(List<Map<String, dynamic>>.from(rows));
+      }
+      upcomingMatches = upcomingRows
+          .map((row) => row['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .length;
+    } catch (_) {
+      upcomingMatches = null;
+    }
+
+    return _OrganizerOverviewStats(
+      activeEvents: activeEvents,
+      pendingApprovals: pendingApprovals,
+      upcomingMatches: upcomingMatches,
+    );
+  }
+
+  void _reloadEvents() {
+    setState(() {
+      _eventsFuture = _loadEvents();
+      _overviewFuture = _eventsFuture!.then(_loadOverviewStats);
+    });
+  }
+
+  Future<Map<String, dynamic>?> _chooseEventForModule(
+    String title,
+    List<Map<String, dynamic>> eligibleEvents,
+  ) async {
+    if (eligibleEvents.isEmpty) return null;
+    if (eligibleEvents.length == 1) return eligibleEvents.single;
+    return showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: KomnivoTheme.surface,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...eligibleEvents.map((event) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.emoji_events_outlined,
+                    color: KomnivoTheme.accent,
+                  ),
+                  title: Text(event['name']?.toString() ?? 'Tournament'),
+                  subtitle: Text(
+                    '\${event['status'] ?? 'Event'} · \${event['starts_at'] ?? 'Schedule pending'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop(event),
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openOperationsModule(
+    String title,
+    List<Map<String, dynamic>> Function(List<Map<String, dynamic>>) filter, {
+    OrganizerOperationsSection? section,
+    bool staffManagement = false,
+  }) async {
+    final allEvents = await _eventsFuture;
+    if (!mounted || allEvents == null) return;
+    final eligibleEvents = filter(allEvents);
+    final event = await _chooseEventForModule(title, eligibleEvents);
+    if (!mounted) return;
+    if (event == null) {
+      showMessage(context, 'No assigned tournament grants access to $title.');
+      return;
+    }
+    final route = staffManagement
+        ? MaterialPageRoute<void>(
+            builder: (_) => EventStaffManagementScreen(
+              eventId: event['id'].toString(),
+              eventName: event['name']?.toString() ?? 'Event',
+            ),
+          )
+        : MaterialPageRoute<void>(
+            builder: (_) => EventOperationsScreen(
+              event: event,
+              initialSection: section,
+            ),
+          );
+    await Navigator.push<void>(context, route);
+    if (mounted) _reloadEvents();
+  }
   Future<void> _openOrganizerAI() async {
     await Navigator.push<void>(
       context,
