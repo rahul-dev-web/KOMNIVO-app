@@ -478,13 +478,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                 ),
                 const SizedBox(height: 10),
                 if (widget.preview)
-                  const _OrganizerOverviewCards(
-                    stats: _OrganizerOverviewStats(
-                      activeEvents: 0,
-                      pendingApprovals: 0,
-                      upcomingMatches: 0,
-                    ),
-                  )
+                  const _OrganizerOverviewCards.unavailable()
                 else
                   FutureBuilder<_OrganizerOverviewStats>(
                     future: _overviewFuture,
@@ -708,12 +702,21 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                                         )
                                     : null,
                               ),
-                              _OrganizerModuleCard(
-                                title: 'Organizer AI',
-                                subtitle: 'Plan tournaments and prepare structured drafts',
-                                icon: Icons.auto_awesome_outlined,
-                                enabled: true,
-                                onTap: _openOrganizerAI,
+                              FutureBuilder<bool>(
+                                future: _canCreateTournamentFuture,
+                                builder: (context, permissionSnapshot) {
+                                  final canUseOrganizerAi =
+                                      permissionSnapshot.data == true ||
+                                      events.any((event) =>
+                                          event['_can_manage_event'] == true);
+                                  return _OrganizerModuleCard(
+                                    title: 'Organizer AI',
+                                    subtitle: 'Plan tournaments and prepare structured drafts',
+                                    icon: Icons.auto_awesome_outlined,
+                                    enabled: canUseOrganizerAi,
+                                    onTap: canUseOrganizerAi ? _openOrganizerAI : null,
+                                  );
+                                },
                               ),
                             ],
                           );
