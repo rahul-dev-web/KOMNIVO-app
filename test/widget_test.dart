@@ -205,6 +205,8 @@ void main() {
     expect(find.text('Upcoming matches'), findsOneWidget);
     expect(find.text('My Tournaments'), findsOneWidget);
     expect(find.text('Workspace Modules'), findsOneWidget);
+    await tester.ensureVisible(find.text('Workspace Modules'));
+    await tester.pumpAndSettle();
     expect(find.text('Registration'), findsOneWidget);
     expect(find.text('Match Operations'), findsOneWidget);
     expect(find.text('Results & Evidence'), findsOneWidget);
