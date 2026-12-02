@@ -134,7 +134,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _organizerAccessFuture = Future<bool>.value(allowed));
     if (!allowed) {
-      showMessage(context, 'Organizer Desk access is no longer available for this account.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Organizer Desk access is no longer available for this account.'),
+        ),
+      );
       return;
     }
     await Navigator.of(context).push<void>(
