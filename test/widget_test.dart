@@ -207,6 +207,11 @@ void main() {
     expect(find.text('Workspace Modules'), findsOneWidget);
     await tester.ensureVisible(find.text('Workspace Modules'));
     await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(ListView).first,
+      const Offset(0, -360),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Registration'), findsOneWidget);
     expect(find.text('Match Operations'), findsOneWidget);
     expect(find.text('Results & Evidence'), findsOneWidget);
