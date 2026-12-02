@@ -610,7 +610,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
-                        childAspectRatio: columns == 1 ? 3.25 : 1.9,
+                        childAspectRatio: columns == 1 ? 2.55 : 1.9,
                         children: const [
                           _OrganizerModuleCard(
                             title: 'Registration',
@@ -1071,7 +1071,7 @@ class _OrganizerModuleCard extends StatelessWidget {
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(17),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(17),
             border: Border.all(
@@ -1081,41 +1081,44 @@ class _OrganizerModuleCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: KomnivoTheme.accent.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
                   icon,
                   color: enabled ? KomnivoTheme.cyan : KomnivoTheme.muted,
-                  size: 20,
+                  size: 18,
                 ),
               ),
-              const SizedBox(width: 11),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: enabled ? Colors.white : KomnivoTheme.muted,
                         fontWeight: FontWeight.w800,
-                        fontSize: 13,
+                        fontSize: 12.5,
+                        height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: KomnivoTheme.muted,
-                        fontSize: 10,
-                        height: 1.3,
+                        fontSize: 9.5,
+                        height: 1.2,
                       ),
                     ),
                   ],
@@ -1124,7 +1127,7 @@ class _OrganizerModuleCard extends StatelessWidget {
               Icon(
                 enabled ? Icons.chevron_right_rounded : Icons.lock_outline_rounded,
                 color: enabled ? KomnivoTheme.cyan : KomnivoTheme.muted,
-                size: 19,
+                size: 18,
               ),
             ],
           ),
