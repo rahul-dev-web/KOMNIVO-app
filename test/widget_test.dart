@@ -153,6 +153,18 @@ void main() {
         .map((destination) => destination.label)
         .toList();
     expect(labels, ['Community', 'Compete', 'Store', 'Team', 'DM']);
+    final shellScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(
+      shellScaffold.floatingActionButtonLocation,
+      FloatingActionButtonLocation.endFloat,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Organizer Desk'),
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const Key('organizer-desk-action')));
     await tester.pumpAndSettle();
