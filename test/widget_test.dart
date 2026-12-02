@@ -156,7 +156,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('organizer-desk-action')));
     await tester.pumpAndSettle();
-    expect(find.text('Organiser workspace'), findsOneWidget);
+    expect(find.text('Organizer Desk'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -186,13 +186,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Organiser workspace'), findsOneWidget);
+    expect(find.text('Organizer Desk'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Active events'), findsOneWidget);
+    expect(find.text('Pending approvals'), findsOneWidget);
+    expect(find.text('Upcoming matches'), findsOneWidget);
+    expect(find.text('My Tournaments'), findsOneWidget);
+    expect(find.text('Workspace Modules'), findsOneWidget);
+    expect(find.text('Registration'), findsOneWidget);
+    expect(find.text('Match Operations'), findsOneWidget);
+    expect(find.text('Results & Evidence'), findsOneWidget);
+    expect(find.text('Staff Management'), findsOneWidget);
+    expect(find.text('Organizer AI'), findsOneWidget);
     expect(find.byType(Scaffold), findsOneWidget);
-    expect(find.text('Ready'), findsOneWidget);
-    expect(find.text('Human approval'), findsOneWidget);
-    expect(find.text('Enabled'), findsOneWidget);
     final subtitle = tester.widget<Text>(
-      find.text('Event operations, approvals and moderation'),
+      find.text('Your events, tournament operations and review queues'),
     );
     expect(subtitle.style?.fontSize, 12.5);
     expect(subtitle.style?.decoration, TextDecoration.none);
