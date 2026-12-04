@@ -48,10 +48,42 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
 
   Future<_EventData> _load() async {
     final eventId = widget.event['id'] as String;
-    final results = await Future.wait([
-      _client.from('event_registrations')
-        .select('*, teams(name,tag), registration_players(count)')
-        .eq('event_id', eventId).order('registered_at'),
+    const eventKeys = [
+      'event.manage',
+      'event.registrations.manage',
+      'event.matches.manage',
+      'event.matches.operate',
+      'event.results.review',
+      'event.disputes.review',
+      'event.standings.publish',
+    ];
+    final eventValues = await Future.wait(eventKeys.map((key) =>
+      KomnivoRepository.instance.hasPermission(
+        permissionKey: key, scopeType: 'event', scopeId: eventId,
+      ),
+    ));
+    final eventPermissions = Map<String, bool>.fromIterables(eventKeys, eventValues);
+    final canManageRegistrations =
+        eventPermissions['event.registrations.manage'] == true;
+
+    Future<List<Map<String, dynamic>>> loadRealRegistrations() async {
+      if (!canManageRegistrations) return <Map<String, dynamic>>[];
+      final rows = await _client.from('event_registrations')
+          .select('*, teams(name,tag), registration_players(count)')
+          .eq('event_id', eventId).order('registered_at');
+      return List<Map<String, dynamic>>.from(rows);
+    }
+
+    Future<List<Map<String, dynamic>>> loadTestRegistrations() async {
+      if (!canManageRegistrations) return <Map<String, dynamic>>[];
+      final rows = await _client.from('event_test_registrations')
+          .select('*, teams(name,tag), event_test_registration_players(user_id)')
+          .eq('event_id', eventId).order('created_at', ascending: false);
+      return List<Map<String, dynamic>>.from(rows);
+    }
+
+    final results = await Future.wait<dynamic>([
+      loadRealRegistrations(),
       _client.from('matches')
         .select('*, match_participants(team_id,check_in_status,teams(name,tag)), room_credentials(id,release_at)')
         .eq('event_id', eventId).order('match_number'),
@@ -74,29 +106,12 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
         .select('id,match_id,team_id,candidate_placement,candidate_kills,reviewed_placement,reviewed_kills,review_status,review_note,created_at,teams(name,tag),matches!inner(id,event_id,match_number),result_candidate_evidence(id,reported_placement,reported_kills,liveops_captures(sequence_no,evidence_path,content_type))')
         .eq('matches.event_id', eventId)
         .order('created_at', ascending: false),
-      _client.from('event_test_registrations')
-        .select('*, teams(name,tag), event_test_registration_players(user_id)')
-        .eq('event_id', eventId).order('created_at', ascending: false),
+      loadTestRegistrations(),
       _client.from('channels')
         .select('id,name,group_id,stage_id')
         .eq('event_id', eventId).like('name', '%-idp'),
     ]);
     final matches = List<Map<String, dynamic>>.from(results[1] as List);
-    const eventKeys = [
-      'event.manage',
-      'event.registrations.manage',
-      'event.matches.manage',
-      'event.matches.operate',
-      'event.results.review',
-      'event.disputes.review',
-      'event.standings.publish',
-    ];
-    final eventValues = await Future.wait(eventKeys.map((key) =>
-      KomnivoRepository.instance.hasPermission(
-        permissionKey: key, scopeType: 'event', scopeId: eventId,
-      ),
-    ));
-    final eventPermissions = Map<String, bool>.fromIterables(eventKeys, eventValues);
 
     const matchKeys = [
       'match.operate',
@@ -1253,29 +1268,13 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
               ]),
             ),
             const SizedBox(height: 22),
-            if (_canEvent(data, 'event.registrations.manage'))
-            SectionTitle(
-              'Registration review',
-              key: _registrationSectionKey,
-              subtitle: 'Approve, waitlist or reject team applications',
-              trailing: Text('${pending.length} pending', style: const TextStyle(color: KomnivoTheme.cyan, fontWeight: FontWeight.w800)),
+            RegistrationReviewSection(
+              canReview: _canEvent(data, 'event.registrations.manage'),
+              pending: pending,
+              busy: _busy,
+              sectionKey: _registrationSectionKey,
+              onReview: _reviewRegistration,
             ),
-            const SizedBox(height: 10),
-            if (pending.isEmpty) const EmptyState(title: 'No registrations awaiting review', message: 'New applications will appear here.')
-            else ...pending.map((row) {
-              final team = row['teams'] is Map ? Map<String, dynamic>.from(row['teams'] as Map) : <String, dynamic>{};
-              return OrganizerOperationCard(
-                title: team['name']?.toString() ?? 'Solo player registration',
-                subtitle: '${row['status']} · Captain ID ${(row['captain_user_id'] ?? '').toString().substring(0, 8)}…',
-                badge: row['status'] == 'waitlisted' ? 'WAITLIST' : 'PENDING',
-                trailing: _canEvent(data, 'event.registrations.manage')
-                    ? Wrap(spacing: 6, children: [
-                        IconButton(tooltip: 'Reject', onPressed: _busy ? null : () => _reviewRegistration(row['id'] as String, 'rejected'), icon: const Icon(Icons.close, color: Color(0xFFFF8193))),
-                        IconButton(tooltip: 'Approve', onPressed: _busy ? null : () => _reviewRegistration(row['id'] as String, 'approved'), icon: const Icon(Icons.check_circle, color: KomnivoTheme.cyan)),
-                      ])
-                    : null,
-              );
-            }),
             const SizedBox(height: 22),
             if (_canEvent(data, 'event.registrations.manage')) ...[
               SectionTitle(
@@ -1656,6 +1655,89 @@ class _EventOperationsScreenState extends State<EventOperationsScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class RegistrationReviewSection extends StatelessWidget {
+  const RegistrationReviewSection({
+    super.key,
+    required this.canReview,
+    required this.pending,
+    required this.busy,
+    required this.onReview,
+    this.sectionKey,
+  });
+
+  final bool canReview;
+  final List<Map<String, dynamic>> pending;
+  final bool busy;
+  final Future<void> Function(String registrationId, String status) onReview;
+  final Key? sectionKey;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!canReview) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          'Registration review',
+          key: sectionKey,
+          subtitle: 'Approve, waitlist or reject team applications',
+          trailing: Text(
+            '${pending.length} pending',
+            style: const TextStyle(
+              color: KomnivoTheme.cyan,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (pending.isEmpty)
+          const EmptyState(
+            title: 'No registrations awaiting review',
+            message: 'New applications will appear here.',
+          )
+        else
+          ...pending.map((row) {
+            final team = row['teams'] is Map
+                ? Map<String, dynamic>.from(row['teams'] as Map)
+                : <String, dynamic>{};
+            final captainId = (row['captain_user_id'] ?? '').toString();
+            final captainLabel = captainId.length >= 8
+                ? '${captainId.substring(0, 8)}…'
+                : captainId;
+            final registrationId = row['id']?.toString() ?? '';
+            return OrganizerOperationCard(
+              title: team['name']?.toString() ?? 'Solo player registration',
+              subtitle: '${row['status']} · Captain ID $captainLabel',
+              badge: row['status'] == 'waitlisted' ? 'WAITLIST' : 'PENDING',
+              trailing: Wrap(
+                spacing: 6,
+                children: [
+                  IconButton(
+                    tooltip: 'Reject',
+                    onPressed: busy || registrationId.isEmpty
+                        ? null
+                        : () => onReview(registrationId, 'rejected'),
+                    icon: const Icon(Icons.close, color: Color(0xFFFF8193)),
+                  ),
+                  IconButton(
+                    tooltip: 'Approve',
+                    onPressed: busy || registrationId.isEmpty
+                        ? null
+                        : () => onReview(registrationId, 'approved'),
+                    icon: const Icon(
+                      Icons.check_circle,
+                      color: KomnivoTheme.cyan,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
     );
   }
 }

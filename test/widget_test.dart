@@ -39,6 +39,62 @@ void main() {
     expect(KomnivoTheme.background, isNotNull);
   });
 
+  testWidgets('Real registration review section is fully hidden without permission',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KomnivoTheme.dark,
+        home: Scaffold(
+          body: RegistrationReviewSection(
+            canReview: false,
+            pending: [
+              {
+                'id': 'registration-secret-id',
+                'status': 'pending',
+                'captain_user_id': 'private-captain-id',
+                'teams': {'name': 'Secret Team Application'},
+              },
+            ],
+            busy: false,
+            onReview: (_, __) async {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Registration review'), findsNothing);
+    expect(find.text('Secret Team Application'), findsNothing);
+    expect(find.text('No registrations awaiting review'), findsNothing);
+  });
+
+  testWidgets('Real registration review section renders only when authorised',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KomnivoTheme.dark,
+        home: Scaffold(
+          body: RegistrationReviewSection(
+            canReview: true,
+            pending: [
+              {
+                'id': 'registration-visible-id',
+                'status': 'pending',
+                'captain_user_id': 'captain-user-12345678',
+                'teams': {'name': 'Authorised Team Application'},
+              },
+            ],
+            busy: false,
+            onReview: (_, __) async {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Registration review'), findsOneWidget);
+    expect(find.text('Authorised Team Application'), findsOneWidget);
+    expect(find.text('No registrations awaiting review'), findsNothing);
+  });
+
   test('Tournament form serializes the selected time as India Standard Time', () {
     expect(
       formatKOMNIVOIstTimestamp(

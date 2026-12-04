@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(60);
+select extensions.plan(77);
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,raw_user_meta_data)
 values
@@ -13,7 +13,10 @@ values
  ('10000000-0000-4000-8000-000000000003','authenticated','authenticated','b1-team-b@example.test',now(),'{"full_name":"B1 Team B"}'),
  ('10000000-0000-4000-8000-000000000004','authenticated','authenticated','b1-match-operator@example.test',now(),'{"full_name":"B1 Match Operator"}'),
  ('10000000-0000-4000-8000-000000000005','authenticated','authenticated','b1-public-viewer@example.test',now(),'{"full_name":"B1 Public Viewer"}'),
- ('10000000-0000-4000-8000-000000000006','authenticated','authenticated','b1-community-admin@example.test',now(),'{"full_name":"B1 Community Admin"}')
+ ('10000000-0000-4000-8000-000000000006','authenticated','authenticated','b1-community-admin@example.test',now(),'{"full_name":"B1 Community Admin"}'),
+ ('10000000-0000-4000-8000-000000000007','authenticated','authenticated','b1-stage-operator@example.test',now(),'{"full_name":"B1 Stage Operator"}'),
+ ('10000000-0000-4000-8000-000000000008','authenticated','authenticated','b1-group-reviewer@example.test',now(),'{"full_name":"B1 Group Reviewer"}'),
+ ('10000000-0000-4000-8000-000000000009','authenticated','authenticated','b1-moderator@example.test',now(),'{"full_name":"B1 Moderator"}')
 on conflict (id) do nothing;
 
 update public.profiles set username='b1_owner' where id='10000000-0000-4000-8000-000000000001';
@@ -22,6 +25,9 @@ update public.profiles set username='b1_team_b' where id='10000000-0000-4000-800
 update public.profiles set username='b1_match_operator' where id='10000000-0000-4000-8000-000000000004';
 update public.profiles set username='b1_public_viewer' where id='10000000-0000-4000-8000-000000000005';
 update public.profiles set username='b1_community_admin' where id='10000000-0000-4000-8000-000000000006';
+update public.profiles set username='b1_stage_operator' where id='10000000-0000-4000-8000-000000000007';
+update public.profiles set username='b1_group_reviewer' where id='10000000-0000-4000-8000-000000000008';
+update public.profiles set username='b1_moderator' where id='10000000-0000-4000-8000-000000000009';
 
 insert into public.games(id,code,name,platform,is_active)
 values ('30000000-0000-4000-8000-000000000001','b1-isolation-test','Batch One Isolation Test','mobile',true)
@@ -102,7 +108,10 @@ values ('40000000-0000-4000-8000-000000000001','Batch One Permissions','batch-on
 insert into public.community_members(community_id,user_id,role) values
  ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','owner'),
  ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','member'),
- ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000006','admin')
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000006','admin'),
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000007','member'),
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000008','member'),
+ ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000009','moderator')
 on conflict (community_id,user_id) do nothing;
 
 -- This event belongs to the test community so Community/Event boundaries are exercised.
@@ -223,6 +232,14 @@ select public.assign_scoped_event_staff_by_username(
  '20000000-0000-4000-8000-000000000001','b1_match_operator','match_operator','match',
  null,null,'20000000-0000-4000-8000-000000000007'
 );
+select public.assign_scoped_event_staff_by_username(
+ '20000000-0000-4000-8000-000000000001','b1_stage_operator','match_operator','stage',
+ '20000000-0000-4000-8000-000000000002',null,null
+);
+select public.assign_scoped_event_staff_by_username(
+ '20000000-0000-4000-8000-000000000001','b1_group_reviewer','result_reviewer','group',
+ null,'20000000-0000-4000-8000-000000000003',null
+);
 reset role;
 
 -- Community Admin has authority inside the linked Community, but no Event or Team authority
@@ -247,6 +264,7 @@ select extensions.is(public.has_permission('team.manage','team','20000000-0000-4
 select extensions.is(public.has_permission('community.manage_roles','community','40000000-0000-4000-8000-000000000001'),false,'Team A Captain does not inherit Community role management');
 select extensions.is(public.has_permission('event.staff.assign','event','20000000-0000-4000-8000-000000000001'),false,'Team A Captain does not inherit Event staff assignment');
 select extensions.is(public.has_permission('event.matches.operate','event','20000000-0000-4000-8000-000000000001'),false,'Team A Captain does not inherit Event match operations');
+select extensions.is(public.has_permission('event.registrations.manage','event','20000000-0000-4000-8000-000000000001'),false,'Team A Captain cannot review real registrations');
 select extensions.is(public.has_permission('event.results.review','event','20000000-0000-4000-8000-000000000001'),false,'Team A Captain does not inherit Event result review');
 select extensions.is(auth.uid(),'10000000-0000-4000-8000-000000000002'::uuid,'JWT context is Team A member');
 select extensions.is(public.is_team_member('20000000-0000-4000-8000-000000000006'),false,'Team A is not a member of Team B');
@@ -368,6 +386,54 @@ select extensions.is((select count(*) from public.channels where id='20000000-00
 select extensions.is(public.has_permission('community.manage_roles','community','40000000-0000-4000-8000-000000000001'),false,'Event Match Operator does not inherit Community role management');
 select extensions.is(public.has_permission('team.manage','team','20000000-0000-4000-8000-000000000005'),false,'Event Match Operator does not inherit Team management');
 select extensions.is(public.has_permission('event.staff.assign','event','20000000-0000-4000-8000-000000000001'),false,'Match-scoped operator cannot assign event-wide staff');
+select extensions.is(public.has_permission('event.registrations.manage','event','20000000-0000-4000-8000-000000000001'),false,'Match-scoped operator cannot review real registrations');
+reset role;
+
+-- Stage staff inherit only permissions of child Matches in the assigned Stage.
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000007';
+select extensions.is(public.has_permission('match.operate','match','20000000-0000-4000-8000-000000000007'),true,'Stage operator can operate Match A in assigned Stage');
+select extensions.is(public.has_permission('match.operate','match','20000000-0000-4000-8000-000000000008'),true,'Stage operator can operate Match B in the same assigned Stage');
+select extensions.is(public.has_permission('match.operate','match','20000000-0000-4000-8000-000000000013'),false,'Stage operator cannot operate a Match from another Event');
+select extensions.is(public.has_permission('event.matches.operate','event','20000000-0000-4000-8000-000000000001'),false,'Stage assignment does not elevate to Event-wide match operations');
+select extensions.is(public.has_permission('event.registrations.manage','event','20000000-0000-4000-8000-000000000001'),false,'Stage operator cannot review Event registrations');
+reset role;
+
+-- Group reviewer gets result review only for Matches inside the assigned Group.
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000008';
+select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000007'),true,'Group reviewer can review Match A in assigned Group');
+select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000008'),false,'Group reviewer cannot review Match B in another Group');
+select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000013'),false,'Group reviewer cannot review a Match from another Event');
+select extensions.is(public.has_permission('event.results.review','event','20000000-0000-4000-8000-000000000001'),false,'Group assignment does not elevate to Event-wide result review');
+select extensions.is(public.has_permission('event.registrations.manage','event','20000000-0000-4000-8000-000000000001'),false,'Group reviewer cannot review Event registrations');
+reset role;
+
+-- Revoking the scoped assignment removes the child-Match capability immediately.
+set local request.jwt.claim.sub = '';
+delete from public.event_staff_assignments
+where user_id='10000000-0000-4000-8000-000000000008'
+  and event_id='20000000-0000-4000-8000-000000000001'
+  and scope_type='group'
+  and group_id='20000000-0000-4000-8000-000000000003';
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000008';
+select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000007'),false,'Revoked Group reviewer immediately loses Match result review');
+reset role;
+
+-- A Community Moderator's structure permission is not enough to create an Event.
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000009';
+select extensions.is(public.has_permission('community.manage_structure','community','40000000-0000-4000-8000-000000000001'),true,'Community Moderator can manage Community structure');
+select extensions.is(public.has_permission('community.manage_invites','community','40000000-0000-4000-8000-000000000001'),false,'Community Moderator does not have organiser invite capability');
+select extensions.throws_like(
+  $$insert into public.events(id,game_id,organizer_id,community_id,name,description,format,status,starts_at,capacity,rules_json,scoring_config)
+    values ('20000000-0000-4000-8000-000000000014','30000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000009','40000000-0000-4000-8000-000000000001',
+      'B1 Moderator Event','RLS negative fixture only','squad','draft',now(),2,'{}','{}')$$,
+  '%row-level security%',
+  'Community Moderator cannot create a community-linked Event without manage_invites'
+);
 reset role;
 
 -- A public event viewer can discover the event channel but not private or match surfaces.
@@ -394,5 +460,18 @@ select extensions.is(
      and entity_type='room_credential'
      and metadata #>> '{after,room_password_present}'='true'),
   1::bigint,'audit log records credential presence without secret value');
+select extensions.ok(
+  position('community.manage_structure' in (
+    select with_check from pg_policies
+    where schemaname='public' and tablename='events'
+      and policyname='events_create_organizer'
+  )) > 0
+  and position('community.manage_invites' in (
+    select with_check from pg_policies
+    where schemaname='public' and tablename='events'
+      and policyname='events_create_organizer'
+  )) > 0,
+  'Event creation RLS requires both structure and organiser invite permissions'
+);
 select * from extensions.finish();
 rollback;

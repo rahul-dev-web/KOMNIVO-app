@@ -55,6 +55,47 @@ class KomnivoRepository {
     return result == true;
   }
 
+  /// Lists child Matches visible to this user under the existing Match RLS policy.
+  /// Stage/Group visibility is only discovery; callers must still resolve the
+  /// exact Match permission before granting Organizer Desk capability.
+  Future<List<String>> childMatchIdsForAssignedScope({
+    required String eventId,
+    required String scopeType,
+    required String scopeId,
+  }) async {
+    final column = switch (scopeType) {
+      'stage' => 'stage_id',
+      'group' => 'group_id',
+      _ => null,
+    };
+    if (column == null || eventId.isEmpty || scopeId.isEmpty) return const [];
+
+    try {
+      const pageSize = 500;
+      var offset = 0;
+      final matchIds = <String>{};
+      while (true) {
+        final rows = await client
+            .from('matches')
+            .select('id')
+            .eq('event_id', eventId)
+            .eq(column, scopeId)
+            .order('id', ascending: true)
+            .range(offset, offset + pageSize - 1);
+        final page = List<Map<String, dynamic>>.from(rows);
+        matchIds.addAll(page
+            .map((row) => row['id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty));
+        if (page.length < pageSize) break;
+        offset += pageSize;
+      }
+      return matchIds.toList(growable: false);
+    } catch (_) {
+      // A failed RLS-backed discovery must fail closed.
+      return const [];
+    }
+  }
+
   /// Returns true only when the authenticated user has a server-resolved
   /// Organizer Desk capability or an explicit event staff assignment.
   ///
@@ -171,9 +212,8 @@ class KomnivoRepository {
         if (ownerChecks.any((allowed) => allowed)) return true;
       }
 
-      // Do not use event.view here: it also grants access to ordinary
-      // registered players and read-only broadcast/support staff. Admit only
-      // assignment scopes that carry an actual operations/review capability.
+      // An assignment row is not authority by itself. Resolve exact child-Match
+      // capabilities so Stage/Group roles never become Event-wide permissions.
       final scopes = assignedRows.where(
         (row) => row['event_id']?.toString() == eventId,
       );
@@ -187,12 +227,27 @@ class KomnivoRepository {
         };
         if (scopeId.isEmpty) continue;
 
-        final permissions = switch (scopeType) {
-          'match' => matchDeskPermissions,
-          'stage' => const ['stage.manage'],
-          'group' => const ['group.manage'],
-          _ => eventDeskPermissions,
-        };
+        if (scopeType == 'stage' || scopeType == 'group') {
+          final childMatchIds = await childMatchIdsForAssignedScope(
+            eventId: eventId,
+            scopeType: scopeType,
+            scopeId: scopeId,
+          );
+          for (final matchId in childMatchIds) {
+            final childChecks = await Future.wait(matchDeskPermissions.map((key) =>
+                hasPermissionSafely(
+                  permissionKey: key,
+                  scopeType: 'match',
+                  scopeId: matchId,
+                )));
+            if (childChecks.any((allowed) => allowed)) return true;
+          }
+          continue;
+        }
+
+        final permissions = scopeType == 'match'
+            ? matchDeskPermissions
+            : eventDeskPermissions;
         final scopeChecks = await Future.wait(permissions.map((key) =>
             hasPermissionSafely(
               permissionKey: key,

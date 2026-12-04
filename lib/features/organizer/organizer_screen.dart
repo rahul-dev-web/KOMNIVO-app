@@ -136,9 +136,33 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           .where((id) => id.isNotEmpty)
           .toSet();
 
-      var matchCanOperate = false;
-      var matchCanReviewResults = false;
-      for (final matchId in assignedMatchIds) {
+      final scopeRows = assignedRows.where(
+        (row) => row['event_id']?.toString() == eventId,
+      );
+      final stageMatchesByScope = <String, Set<String>>{};
+      final groupMatchesByScope = <String, Set<String>>{};
+      final candidateMatchIds = <String>{...assignedMatchIds};
+      for (final scope in scopeRows) {
+        final scopeType = scope['scope_type']?.toString();
+        if (scopeType != 'stage' && scopeType != 'group') continue;
+        final scopeId = scopeType == 'stage'
+            ? scope['stage_id']?.toString() ?? ''
+            : scope['group_id']?.toString() ?? '';
+        if (scopeId.isEmpty) continue;
+        final childMatchIds = await KomnivoRepository.instance
+            .childMatchIdsForAssignedScope(
+          eventId: eventId,
+          scopeType: scopeType!,
+          scopeId: scopeId,
+        );
+        final scopeMatches = scopeType == 'stage'
+            ? stageMatchesByScope.putIfAbsent(scopeId, () => <String>{})
+            : groupMatchesByScope.putIfAbsent(scopeId, () => <String>{});
+        scopeMatches.addAll(childMatchIds);
+        candidateMatchIds.addAll(childMatchIds);
+      }
+
+      final matchPermissionEntries = await Future.wait(candidateMatchIds.map((matchId) async {
         final values = await Future.wait(matchPermissionKeys.map((key) async {
           try {
             return await KomnivoRepository.instance.hasPermission(
@@ -150,48 +174,36 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
             return false;
           }
         }));
-        final matchPermissions = Map<String, bool>.fromIterables(
-          matchPermissionKeys,
-          values,
+        return MapEntry(
+          matchId,
+          Map<String, bool>.fromIterables(matchPermissionKeys, values),
         );
-        matchCanOperate = matchCanOperate ||
-            matchPermissions['match.operate'] == true ||
-            matchPermissions['match.credentials.release'] == true;
-        matchCanReviewResults = matchCanReviewResults ||
-            matchPermissions['match.results.review'] == true ||
-            matchPermissions['match.disputes.review'] == true;
+      }));
+      final matchPermissionsById = Map<String, Map<String, bool>>.fromEntries(
+        matchPermissionEntries,
+      );
+      final authorizedMatchIds = <String>{};
+      var matchCanOperate = false;
+      var matchCanReviewResults = false;
+      for (final entry in matchPermissionsById.entries) {
+        final permissions = entry.value;
+        final canOperate = permissions['match.operate'] == true ||
+            permissions['match.credentials.release'] == true;
+        final canReview = permissions['match.results.review'] == true ||
+            permissions['match.disputes.review'] == true;
+        if (canOperate || canReview) authorizedMatchIds.add(entry.key);
+        matchCanOperate = matchCanOperate || canOperate;
+        matchCanReviewResults = matchCanReviewResults || canReview;
       }
 
-      final scopeRows = assignedRows.where(
-        (row) => row['event_id']?.toString() == eventId,
-      );
-      final assignedStageIds = <String>{};
-      final assignedGroupIds = <String>{};
-      var canManageScopedStructure = false;
-      for (final scope in scopeRows) {
-        final scopeType = scope['scope_type']?.toString();
-        final scopeId = switch (scopeType) {
-          'stage' => scope['stage_id']?.toString() ?? '',
-          'group' => scope['group_id']?.toString() ?? '',
-          _ => '',
-        };
-        if (scopeId.isEmpty || (scopeType != 'stage' && scopeType != 'group')) continue;
-        final permissionKey = scopeType == 'stage' ? 'stage.manage' : 'group.manage';
-        var allowed = false;
-        try {
-          allowed = await KomnivoRepository.instance.hasPermission(
-            permissionKey: permissionKey,
-            scopeType: scopeType!,
-            scopeId: scopeId,
-          );
-        } catch (_) {
-          allowed = false;
-        }
-        if (!allowed) continue;
-        canManageScopedStructure = true;
-        if (scopeType == 'stage') assignedStageIds.add(scopeId);
-        if (scopeType == 'group') assignedGroupIds.add(scopeId);
-      }
+      final assignedStageIds = stageMatchesByScope.entries
+          .where((entry) => entry.value.any(authorizedMatchIds.contains))
+          .map((entry) => entry.key)
+          .toSet();
+      final assignedGroupIds = groupMatchesByScope.entries
+          .where((entry) => entry.value.any(authorizedMatchIds.contains))
+          .map((entry) => entry.key)
+          .toSet();
 
       event['_can_manage_event'] = eventPermissions['event.manage'] == true;
       event['_can_manage_registrations'] =
@@ -200,9 +212,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           eventPermissions['event.matches.operate'] == true ||
           eventPermissions['event.manage'] == true;
       event['_can_operate_matches'] =
-          event['_can_operate_all_matches'] == true ||
-          matchCanOperate ||
-          canManageScopedStructure;
+          event['_can_operate_all_matches'] == true || matchCanOperate;
       event['_assigned_stage_ids'] = assignedStageIds.toList();
       event['_assigned_group_ids'] = assignedGroupIds.toList();
       event['_can_review_results'] =
@@ -217,7 +227,7 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
           event['_can_operate_matches'] == true ||
           event['_can_review_results'] == true ||
           event['_can_assign_staff'] == true;
-      event['_assigned_match_ids'] = assignedMatchIds.toList();
+      event['_assigned_match_ids'] = authorizedMatchIds.toList();
     }
     return events;
   }
