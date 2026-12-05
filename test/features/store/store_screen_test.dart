@@ -15,10 +15,12 @@ Future<void> _pumpStore(
   await tester.pumpWidget(
     MaterialApp(
       theme: KomnivoTheme.dark.copyWith(platform: TargetPlatform.android),
-      home: StoreScreen(
-        preview: preview,
-        loadListings: loadListings,
-        loadCartItems: loadCartItems,
+      home: Scaffold(
+        body: StoreScreen(
+          preview: preview,
+          loadListings: loadListings,
+          loadCartItems: loadCartItems,
+        ),
       ),
     ),
   );
