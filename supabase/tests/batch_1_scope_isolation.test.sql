@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(82);
+select extensions.plan(83);
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,raw_user_meta_data)
 values
@@ -425,6 +425,12 @@ select extensions.is(
    where permission_key='match.results.review'),
   'match'::text,
   'Match result review permission definition uses Match scope'
+);
+select extensions.is(
+  (select scope_type from app_private.permission_definitions
+   where permission_key='match.disputes.review'),
+  'match'::text,
+  'Match dispute review permission definition uses Match scope'
 );
 select extensions.is(
   app_private.resolve_permission(
