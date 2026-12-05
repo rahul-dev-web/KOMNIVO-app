@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(77);
+select extensions.plan(79);
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,raw_user_meta_data)
 values
@@ -400,8 +400,27 @@ select extensions.is(public.has_permission('event.registrations.manage','event',
 reset role;
 
 -- Group reviewer gets result review only for Matches inside the assigned Group.
-set local role authenticated;
+reset role;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000008';
+select extensions.is(
+  (select count(*) from public.event_staff_assignments
+   where event_id='20000000-0000-4000-8000-000000000001'
+     and user_id='10000000-0000-4000-8000-000000000008'
+     and role_key='result_reviewer'
+     and scope_type='group'
+     and group_id='20000000-0000-4000-8000-000000000003'),
+  1::bigint,
+  'Fixture creates one result-reviewer assignment on Group A'
+);
+select extensions.is(
+  app_private.has_match_staff_scope(
+    '20000000-0000-4000-8000-000000000007',
+    array['result_reviewer']::text[]
+  ),
+  true,
+  'Group assignment resolves through child Match staff-scope helper'
+);
+set local role authenticated;
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000007'),true,'Group reviewer can review Match A in assigned Group');
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000008'),false,'Group reviewer cannot review Match B in another Group');
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000013'),false,'Group reviewer cannot review a Match from another Event');
