@@ -5,10 +5,19 @@ import '../../core/komnivo_repository.dart';
 import '../../core/komnivo_theme.dart';
 import '../../core/ui.dart';
 
+typedef StoreRowsLoader = Future<List<Map<String, dynamic>>> Function();
+
 class StoreScreen extends StatefulWidget {
-  const StoreScreen({super.key, required this.preview});
+  const StoreScreen({
+    super.key,
+    required this.preview,
+    this.loadListings,
+    this.loadCartItems,
+  });
 
   final bool preview;
+  final StoreRowsLoader? loadListings;
+  final StoreRowsLoader? loadCartItems;
 
   @override
   State<StoreScreen> createState() => _StoreScreenState();
@@ -17,7 +26,7 @@ class StoreScreen extends StatefulWidget {
 class _StoreScreenState extends State<StoreScreen> {
   String? _activeCategory;
   String _query = '';
-  late final List<_StoreListing> _listings = List<_StoreListing>.from(_sampleListings);
+  late final List<_StoreListing> _listings;
   List<Map<String, dynamic>> _cartItems = [];
   bool _isLoading = false;
   String? _loadError;
@@ -25,6 +34,9 @@ class _StoreScreenState extends State<StoreScreen> {
   @override
   void initState() {
     super.initState();
+    _listings = widget.preview
+        ? List<_StoreListing>.from(_sampleListings)
+        : <_StoreListing>[];
     if (!widget.preview) _loadMarketplace();
   }
 
@@ -51,22 +63,35 @@ class _StoreScreenState extends State<StoreScreen> {
   }
 
   Future<void> _loadMarketplace() async {
-    if (!mounted) return;
-    setState(() { _isLoading = true; _loadError = null; });
+    if (widget.preview || !mounted) return;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
-      final listingsFuture = KomnivoRepository.instance.storeListings();
-      final cartFuture = KomnivoRepository.instance.storeCartItems();
-      final liveRows = await listingsFuture;
-      final cartRows = await cartFuture;
+      final loadListings =
+          widget.loadListings ?? KomnivoRepository.instance.storeListings;
+      final loadCartItems =
+          widget.loadCartItems ?? KomnivoRepository.instance.storeCartItems;
+      final liveRows = await loadListings();
+      final cartRows = await loadCartItems();
       final live = liveRows.map(_listingFromRow).toList();
       if (!mounted) return;
       setState(() {
-        _listings.removeWhere((item) => !item.isSample);
-        _listings.insertAll(0, live);
+        _listings
+          ..clear()
+          ..addAll(live);
         _cartItems = cartRows;
       });
     } catch (error) {
-      if (mounted) setState(() => _loadError = error.toString());
+      if (mounted) {
+        setState(() {
+          // Never leave sample or stale cards visible after a live load fails.
+          _listings.clear();
+          _cartItems = [];
+          _loadError = error.toString();
+        });
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -823,14 +848,6 @@ class _StoreScreenState extends State<StoreScreen> {
                 ),
         ),
         if (_isLoading) const LinearProgressIndicator(minHeight: 2),
-        if (_loadError != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(13, 8, 13, 0),
-            child: Text(
-              'Live Store could not be loaded: $_loadError',
-              style: const TextStyle(color: Colors.orangeAccent, fontSize: 10),
-            ),
-          ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 24),
           child: _searchField(),
@@ -844,7 +861,7 @@ class _StoreScreenState extends State<StoreScreen> {
               Row(
                 children: [
                   const Expanded(child: Text('Recently added', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
-                  const _SampleLabel(),
+                  if (widget.preview) const _SampleLabel(),
                   const SizedBox(width: 7),
                   Text(
                     '${_visibleListings.length} listings',
@@ -968,7 +985,7 @@ class _StoreScreenState extends State<StoreScreen> {
               Row(
                 children: [
                   const Expanded(child: Text('Explore listings', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
-                  const _SampleLabel(),
+                  if (widget.preview) const _SampleLabel(),
                 ],
               ),
               const SizedBox(height: 10),
@@ -980,7 +997,113 @@ class _StoreScreenState extends State<StoreScreen> {
     );
   }
 
+  Widget _liveStoreEmptyState() {
+    return Container(
+      key: const Key('store-live-empty-state'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: KomnivoTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: KomnivoTheme.line),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.storefront_outlined,
+            color: KomnivoTheme.cyan,
+            size: 38,
+          ),
+          const SizedBox(height: 13),
+          const Text(
+            'No live listings yet',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'There are no published Store offers right now. Only real listings from the live marketplace appear here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: KomnivoTheme.muted, fontSize: 11, height: 1.5),
+          ),
+          const SizedBox(height: 17),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 9,
+            runSpacing: 9,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('store-explore-categories'),
+                onPressed: _backToStoreHome,
+                icon: const Icon(Icons.grid_view_rounded, size: 16),
+                label: const Text('Explore categories'),
+              ),
+              FilledButton.icon(
+                key: const Key('store-create-first-listing'),
+                onPressed: _addToStore,
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Create first listing'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _storeLoadErrorState() {
+    return Container(
+      key: const Key('store-error-state'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: KomnivoTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.orangeAccent.withValues(alpha: .35)),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            color: Colors.orangeAccent,
+            size: 38,
+          ),
+          const SizedBox(height: 13),
+          const Text(
+            'Store is temporarily unavailable',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Live listings could not be loaded. Check your connection and try again. Demo listings are not shown in the live Store.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: KomnivoTheme.muted, fontSize: 11, height: 1.5),
+          ),
+          const SizedBox(height: 15),
+          OutlinedButton.icon(
+            key: const Key('store-retry'),
+            onPressed: _isLoading ? null : _loadMarketplace,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _listingGrid(List<_StoreListing> listings) {
+    if (_loadError != null) return _storeLoadErrorState();
+    if (_isLoading && _listings.isEmpty) {
+      return const Padding(
+        key: Key('store-loading-state'),
+        padding: EdgeInsets.symmetric(vertical: 38),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (listings.isEmpty && !widget.preview && _listings.isEmpty) {
+      return _liveStoreEmptyState();
+    }
     if (listings.isEmpty) {
       return const EmptyState(
         title: 'No listings found',
