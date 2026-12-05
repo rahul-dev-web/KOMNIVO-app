@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(79);
+select extensions.plan(82);
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,raw_user_meta_data)
 values
@@ -420,7 +420,21 @@ select extensions.is(
   true,
   'Group assignment resolves through child Match staff-scope helper'
 );
+select extensions.is(
+  (select scope_type from app_private.permission_definitions
+   where permission_key='match.results.review'),
+  'match'::text,
+  'Match result review permission definition uses Match scope'
+);
+select extensions.is(
+  app_private.resolve_permission(
+    'match.results.review','match','20000000-0000-4000-8000-000000000007',null,null
+  ),
+  true,
+  'Resolver grants Match result review through the valid Group assignment'
+);
 set local role authenticated;
+select extensions.is(auth.uid(),'10000000-0000-4000-8000-000000000008'::uuid,'JWT context remains Group reviewer under authenticated role');
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000007'),true,'Group reviewer can review Match A in assigned Group');
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000008'),false,'Group reviewer cannot review Match B in another Group');
 select extensions.is(public.has_permission('match.results.review','match','20000000-0000-4000-8000-000000000013'),false,'Group reviewer cannot review a Match from another Event');
