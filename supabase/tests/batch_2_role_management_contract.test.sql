@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(49);
+select extensions.plan(50);
 select extensions.is((select count(*)::int from public.community_role_presets),4,'four built-in community presets exist');
 select extensions.is((select assignable from public.community_role_presets where preset_key='owner'),false,'Owner preset is non-delegable');
 select extensions.is((select assignable from public.community_role_presets where preset_key='admin'),true,'Admin preset is assignable under hierarchy guard');
@@ -72,6 +72,14 @@ select extensions.ok(
  and not has_function_privilege('authenticated','app_private.guard_non_assignable_community_preset()','execute')
  and exists(select 1 from pg_trigger where tgname='community_role_preset_assignment_guard' and not tgisinternal),
  'Preset assignment guard is trigger-only and not directly executable by client roles'
+);
+
+select extensions.ok(
+ (select relrowsecurity from pg_class where oid='public.community_role_presets'::regclass)
+ and not has_table_privilege('anon','public.community_role_presets','select')
+ and not has_table_privilege('authenticated','public.community_role_presets','select')
+ and has_table_privilege('service_role','public.community_role_presets','select'),
+ 'Community preset catalogue is RLS-enabled and remains inaccessible to client table reads'
 );
 
 select * from extensions.finish();
